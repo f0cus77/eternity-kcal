@@ -1,7 +1,8 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 import { MealEntry, CustomFood, DailyGoals } from "@/types/nutrition";
-import type { ActivityKind, DayActivity } from "@/lib/activity";
+import { normalizeActivity, type DayActivity } from "@/lib/activity";
+import { kv, safeSet } from "@/lib/storage";
 
 interface NutritionState {
   meals: MealEntry[];
@@ -10,7 +11,9 @@ interface NutritionState {
   aiSuggestionsEnabled: boolean;
   /** trénink a kroky po dnech (YYYY-MM-DD) */
   activity: Record<string, DayActivity>;
-  toggleActivity: (date: string, kind: ActivityKind) => void;
+  toggleStrength: (date: string) => void;
+  /** skutečný počet kroků dne (0 = nic navíc) */
+  setSteps: (date: string, steps: number) => void;
 
   addMeal: (meal: MealEntry) => void;
   removeMeal: (id: string) => void;
@@ -69,10 +72,8 @@ export const useNutritionStore = create<NutritionState>()(
       aiSuggestionsEnabled: true,
       activity: {},
 
-      toggleActivity: (date, kind) => set((s) => {
-        const day = { ...s.activity[date], [kind]: !s.activity[date]?.[kind] };
-        return { activity: { ...s.activity, [date]: day } };
-      }),
+      toggleStrength: (date) => set((s) => ({ activity: { ...s.activity, [date]: { ...s.activity[date], strength: !s.activity[date]?.strength } } })),
+      setSteps: (date, steps) => set((s) => ({ activity: { ...s.activity, [date]: { ...s.activity[date], steps: Math.max(0, Math.round(steps)) } } })),
       addMeal: (meal) => set((s) => ({ meals: [...s.meals.filter((entry) => entry.id !== meal.id), meal] })),
       removeMeal: (id) => set((s) => ({ meals: s.meals.filter((m) => m.id !== id) })),
       addCustomFood: (food) => set((s) => ({ customFoods: [...s.customFoods, food] })),
@@ -84,14 +85,17 @@ export const useNutritionStore = create<NutritionState>()(
     }),
     {
       name: "kalorie-personal-v1",
-      version: 2,
+      // localStorage (v demu paměť); zápis do plného úložiště nevyhodí výjimku, appka ukáže hlášku
+      storage: createJSONStorage(() => ({ getItem: (key) => kv.getItem(key), setItem: (key, value) => { safeSet(key, value); }, removeItem: (key) => kv.removeItem(key) })),
+      // v3: kroky z boolean (přepínač 10 000) na skutečný počet – true → 10 000, jinak 0
+      version: 3,
       migrate: (persisted) => {
         const state = (persisted || {}) as NutritionState;
-        return { ...state, customFoods: withDefaultFoods(state.customFoods) };
+        return { ...state, customFoods: withDefaultFoods(state.customFoods), activity: normalizeActivity(state.activity) };
       },
       merge: (persisted, current) => {
         const saved = (persisted || {}) as Partial<NutritionState>;
-        return { ...current, ...saved, customFoods: withDefaultFoods(saved.customFoods) };
+        return { ...current, ...saved, customFoods: withDefaultFoods(saved.customFoods), activity: normalizeActivity(saved.activity) };
       },
     }
   )
