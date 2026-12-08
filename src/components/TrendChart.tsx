@@ -35,11 +35,16 @@ export default function TrendChart({ series, target, showLine }: Props) {
   }, []);
 
   const data = useMemo(() => {
-    const last = series[series.length - 1].date;
-    // osa: posledních 30 dní; při krátké historii jen od prvního vážení (aspoň týden), ať graf není prázdný
-    const days = Math.min(DAYS - 1, Math.max(6, diffDays(series[0].date, last)));
-    const from = addDays(last, -days);
-    return { from, last, points: series.filter((point) => point.date >= from) };
+    const end = series[series.length - 1].date;
+    const history = diffDays(series[0].date, end);
+    if (history < 6) {
+      // krátká historie: týdenní osa s váženími uprostřed, ať graf není prázdný s tečkou na kraji
+      const from = addDays(series[0].date, -Math.floor((6 - history) / 2));
+      return { from, last: addDays(from, 6), points: series };
+    }
+    // osa: posledních 30 dní; při kratší historii od prvního vážení
+    const from = addDays(end, -Math.min(DAYS - 1, history));
+    return { from, last: end, points: series.filter((point) => point.date >= from) };
   }, [series]);
 
   const { points, from, last } = data;

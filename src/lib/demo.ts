@@ -78,7 +78,8 @@ function build(mode: DemoMode) {
     // váha: pomalý pokles ~0,45 kg/týden + denní šum ±0,5 kg (voda, sůl)
     const start = mode === "heavy" ? 92.4 : 85.6;
     for (let n = weighDays; n >= 0; n -= 1) {
-      if (n > 0 && random() < 0.22) continue;
+      // typical: dnes ještě nezvážený (ranní čip); heavy: zvážený
+      if (n === 0 ? mode === "typical" : random() < 0.22) continue;
       const weight = start - (weighDays - n) * 0.064 + (random() - 0.5) * 1.0;
       weights.push({ date: dateKey(daysAgo(n)), weight_kg: Math.round(weight * 10) / 10 });
     }
