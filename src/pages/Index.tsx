@@ -1,28 +1,35 @@
 import { useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { Check, Plus, SlidersHorizontal, Undo2 } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { Check, ChevronRight, Footprints, Plus, SlidersHorizontal } from "lucide-react";
 
-import GoalSheet from "@/components/GoalSheet";
+import GlassSlider from "@/components/GlassSlider";
+import GoalsSheet from "@/components/GoalsSheet";
 import GramPicker, { amountLabel } from "@/components/GramPicker";
 import LiquidBar from "@/components/LiquidBar";
 import { MascotDock, type MascotState } from "@/components/Mascot";
 import MealCard from "@/components/MealCard";
 import RollingNumber from "@/components/RollingNumber";
 import ThemeToggle from "@/components/ThemeToggle";
+import UndoToast, { type Notice } from "@/components/UndoToast";
+import WeightSheet from "@/components/WeightSheet";
+import { MiniStrip } from "@/components/WeekStrip";
 import type { Theme } from "@/hooks/useTheme";
 import { useUserSettings } from "@/hooks/useUserSettings";
-import { activityBonus, activityKcal, type ActivityKind } from "@/lib/activity";
-import { dateKey, formatNumber } from "@/lib/format";
+import { useStorageError, useWeekData } from "@/hooks/useWeek";
+import { activityBonus, stepsKcal, strengthKcal } from "@/lib/activity";
+import { addDays, isoWeek, weekDays } from "@/lib/dates";
+import { formatDelta, formatKg, formatNumber } from "@/lib/format";
 import { itemFrom, macrosFor, mealFromItems, quickSources, sumMacros, type PortionSource } from "@/lib/portion";
-import { currentWeight } from "@/lib/profile-storage";
+import { readWeightLog } from "@/lib/profile-storage";
+import { REVIEW_SEEN_KEY } from "@/lib/review";
+import { kv } from "@/lib/storage";
+import { trendAt, trendSeries } from "@/lib/trend";
 import { useNutritionStore } from "@/store/useNutritionStore";
 import { pickTreat } from "@/lib/treats";
 import type { CustomFood, MealEntry } from "@/types/nutrition";
 
-const ACTIVITIES: { kind: ActivityKind; label: string }[] = [
-  { kind: "strength", label: "Silový trénink" },
-  { kind: "steps", label: "10 000 kroků" },
-];
+const STEP_PRESETS = [5000, 8000, 10000, 15000];
+const STEPS_MAX = 30000;
 
 interface IndexProps {
   meals: MealEntry[];
@@ -31,7 +38,8 @@ interface IndexProps {
   removeMeal: (id: string) => void;
   onOpenMeal: (meal: MealEntry) => void;
   onAddFood: () => void;
-  onOpenHistory: () => void;
+  /** otevře Týden; "review" = rovnou na review minulého týdne */
+  onOpenWeek: (focus?: "review") => void;
   onOpenFoods: () => void;
   composerOpen: boolean;
   intro: boolean;
@@ -43,22 +51,32 @@ interface IndexProps {
   onToggleTheme: () => void;
 }
 
-export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOpenMeal, onAddFood, onOpenHistory, onOpenFoods, composerOpen, intro, onIntroDone, morph, fedPulse, theme, onToggleTheme }: IndexProps) {
+export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOpenMeal, onAddFood, onOpenWeek, onOpenFoods, composerOpen, intro, onIntroDone, morph, fedPulse, theme, onToggleTheme }: IndexProps) {
   const { settings } = useUserSettings();
   const [openQuick, setOpenQuick] = useState<string | null>(null);
   const [amounts, setAmounts] = useState<Record<string, number>>({});
-  const [notice, setNotice] = useState<{ text: string; id: string } | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const noticeTimer = useRef(0);
   const [goalOpen, setGoalOpen] = useState(false);
+  const [weightOpen, setWeightOpen] = useState(false);
+  const [stepsOpen, setStepsOpen] = useState(false);
+  // po zapsání váhy: na 3 s místo čipu věta s trendem
+  const [weighFlash, setWeighFlash] = useState<string | null>(null);
+  const flashTimer = useRef(0);
+  const reduce = useReducedMotion();
+  const storageError = useStorageError();
   // náhodné oblíbené jídlo pro hero; po každém zápisu (fedPulse) se vylosuje další
   const [treatSeed] = useState(() => Math.floor(Math.random() * 1000));
 
   const now = new Date();
-  const todayKey = dateKey(now);
-  const todayActivity = useNutritionStore((state) => state.activity[todayKey]);
-  const toggleActivity = useNutritionStore((state) => state.toggleActivity);
-  // váha se mění jen v Historii; po zavření stránky se Index znovu vykreslí
-  const weight = currentWeight();
+  const week = useWeekData(meals);
+  const todayKey = week.today;
+  const todayActivity = week.activity[todayKey];
+  const toggleStrength = useNutritionStore((state) => state.toggleStrength);
+  const setSteps = useNutritionStore((state) => state.setSteps);
+  const weight = week.body.weight;
+  const steps = todayActivity?.steps ?? 0;
+  const stepsBonus = stepsKcal(steps, weight);
   const dayMeals = useMemo(() => meals.filter((meal) => meal.date === todayKey).sort((a, b) => b.timestamp - a.timestamp), [meals, todayKey]);
   const totals = useMemo(() => sumMacros(dayMeals.map((meal) => meal.total)), [dayMeals]);
   const quick = useMemo(() => quickSources(meals, customFoods), [meals, customFoods]);
@@ -95,6 +113,26 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
     setNotice(null);
   };
 
+  const weighed = (kg: number) => {
+    const series = trendSeries(readWeightLog());
+    const count = series.filter((point) => point.weight !== undefined).length;
+    const trend = series[series.length - 1]?.trend ?? kg;
+    const weekAgo = trendAt(series, addDays(todayKey, -7));
+    setWeighFlash(count >= 3
+      ? `Trend ${formatKg(trend)} kg${weekAgo !== null ? ` (${formatDelta(trend - weekAgo)} tento týden)` : ""}`
+      : `Zapsáno ${formatKg(kg)} kg. Trend od třetího vážení.`);
+    window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setWeighFlash(null), 3000);
+  };
+
+  // pondělí: review minulého týdne je hotové (zmizí po otevření Týdne – příznak na ISO týden)
+  const lastMonday = addDays(week.budget.monday, -7);
+  const reviewWeek = isoWeek(lastMonday);
+  const showReviewLine = now.getDay() === 1 && weekDays(lastMonday).some((key) => week.totals.has(key)) && kv.getItem(REVIEW_SEEN_KEY) !== reviewWeek;
+  const showWeighChip = !week.weighedToday && !weighFlash;
+  const { remaining, recommended, days } = week.budget;
+  const chipSpring = reduce ? { duration: 0 } : { type: "spring" as const, stiffness: 520, damping: 34 };
+
   return (
     <main className="screen">
       <div className="screen__inner">
@@ -105,6 +143,30 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
           </div>
           <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         </header>
+
+        {storageError && <p className="inline-error" role="alert">Poslední změna se neuložila, úložiště prohlížeče je plné. Zapsané zůstane jen do zavření appky.</p>}
+
+        {(showWeighChip || weighFlash || showReviewLine) && (
+          <div className="morning" aria-live="polite">
+            <AnimatePresence mode="popLayout" initial={false}>
+              {showWeighChip && (
+                <motion.button key="weigh" type="button" className="morning__chip" onClick={() => setWeightOpen(true)} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={chipSpring}>
+                  <i aria-hidden="true" />Zvážit se
+                </motion.button>
+              )}
+              {weighFlash && (
+                <motion.p key="flash" className="morning__flash num" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={chipSpring}>
+                  <Check size={14} strokeWidth={3} aria-hidden="true" />{weighFlash}
+                </motion.p>
+              )}
+              {showReviewLine && (
+                <motion.button key="review" type="button" className="morning__chip morning__chip--quiet" onClick={() => onOpenWeek("review")} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                  Review minulého týdne je hotové<ChevronRight size={14} aria-hidden="true" />
+                </motion.button>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
 
         <section className="hero" aria-label="Dnešní bílkoviny a kalorie">
           <h1 className="gt">{hero}</h1>
@@ -119,28 +181,41 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
               <b><RollingNumber value={Math.abs(kcalLeft)} digits={0} /> {kcalLeft >= 0 ? "zbývá" : "nad cílem"}</b>
             </p>
             <LiquidBar value={totals.kcal / Math.max(1, kcalGoal)} label={`Kalorie ${formatNumber(totals.kcal, 0)} z ${formatNumber(kcalGoal, 0)} kcal`} delayMs={fedPulse ? 450 : 0} />
+            {/* týden jedním řádkem: zbytek rozpočtu a doporučení na dnešek; klepnutí otevře Týden */}
+            <button type="button" className="week-line" onClick={() => onOpenWeek()}>
+              <span className="week-line__text num">
+                {remaining >= 0
+                  ? <>Týden: zbývá <b>{formatNumber(remaining, 0)}</b> kcal · dnes doporučeno {formatNumber(recommended, 0)}</>
+                  : <>Týden: <b>{formatNumber(-remaining, 0)}</b> kcal přes · drž aspoň {formatNumber(recommended, 0)}</>}
+              </span>
+              <MiniStrip days={days} />
+            </button>
             <div className="activity" role="group" aria-label="Dnešní aktivita">
-              {ACTIVITIES.map(({ kind, label }) => {
-                const on = Boolean(todayActivity?.[kind]);
-                const kcal = activityKcal(kind, weight);
-                return (
-                  <button key={kind} type="button" className={on ? "activity__toggle is-on" : "activity__toggle"} aria-pressed={on} onClick={() => toggleActivity(todayKey, kind)}>
-                    <span className="activity__check" aria-hidden="true"><Check size={13} strokeWidth={3} /></span>
-                    <span>{label}</span>
-                    <small>+{formatNumber(kcal, 0)} kcal</small>
-                  </button>
-                );
-              })}
+              <button type="button" className={todayActivity?.strength ? "activity__toggle is-on" : "activity__toggle"} aria-pressed={Boolean(todayActivity?.strength)} onClick={() => toggleStrength(todayKey)}>
+                <span className="activity__check" aria-hidden="true"><Check size={13} strokeWidth={3} /></span>
+                <span>Silový trénink</span>
+                <small>+{formatNumber(strengthKcal(weight), 0)} kcal</small>
+              </button>
+              <button type="button" className={stepsBonus > 0 ? "activity__toggle is-on" : "activity__toggle"} aria-expanded={stepsOpen} aria-controls="steps-panel" onClick={() => setStepsOpen((open) => !open)}>
+                <span className="activity__check activity__check--steps" aria-hidden="true"><Footprints size={13} strokeWidth={2.4} /></span>
+                <span className="num">{steps > 0 ? `${formatNumber(steps, 0)} kroků` : "Kroky"}</span>
+                <small>{stepsBonus > 0 ? `+${formatNumber(stepsBonus, 0)} kcal` : steps > 0 ? "pod 1 000 nic navíc" : "zapiš dnešní"}</small>
+              </button>
             </div>
-          </div>
-        </section>
-
-        <section className="zone" aria-labelledby="today-title">
-          <h2 className="zone-title gt" id="today-title">Dnes {dayMeals.length > 0 && <small>{dayMeals.length}</small>}</h2>
-          <div className="rows">
-            {dayMeals.length
-              ? dayMeals.map((meal) => <MealCard key={meal.id} meal={meal} onClick={() => onOpenMeal(meal)} />)
-              : <p className="quiet">Zatím nic zapsaného.</p>}
+            <div id="steps-panel" className={stepsOpen ? "steps-panel is-open" : "steps-panel"} {...(stepsOpen ? {} : { inert: "" })}>
+              <div>
+                <div className="steps-panel__inner">
+                  <p className="steps-panel__value num"><strong>{formatNumber(steps, 0)}</strong><span>kroků{stepsBonus > 0 ? ` · +${formatNumber(stepsBonus, 0)} kcal` : ""}</span></p>
+                  <GlassSlider value={Math.min(STEPS_MAX, steps)} min={0} max={STEPS_MAX} step={500} label="Dnešní kroky" onChange={(value) => setSteps(todayKey, value)} />
+                  <div className="steps-panel__presets">
+                    {STEP_PRESETS.map((preset) => (
+                      <button key={preset} type="button" className={steps === preset ? "chip is-active" : "chip"} aria-pressed={steps === preset} onClick={() => setSteps(todayKey, preset)}>{formatNumber(preset / 1000, 0)}k</button>
+                    ))}
+                    <button type="button" className="chip chip--done" onClick={() => setStepsOpen(false)}>Hotovo</button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -178,8 +253,17 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
           </section>
         )}
 
+        <section className="zone" aria-labelledby="today-title">
+          <h2 className="zone-title gt" id="today-title">Dnes {dayMeals.length > 0 && <small>{dayMeals.length}</small>}</h2>
+          <div className="rows">
+            {dayMeals.length
+              ? dayMeals.map((meal) => <MealCard key={meal.id} meal={meal} onClick={() => onOpenMeal(meal)} />)
+              : <p className="quiet">Zatím nic zapsaného.</p>}
+          </div>
+        </section>
+
         <nav className="destinations" aria-label="Další">
-          <button type="button" className="button-secondary" onClick={onOpenHistory}>Historie</button>
+          <button type="button" className="button-secondary" onClick={() => onOpenWeek()}>Týden</button>
           <button type="button" className="button-secondary" onClick={onOpenFoods}>Moje jídla</button>
         </nav>
         <button type="button" className="goal-link" onClick={() => setGoalOpen(true)}>
@@ -187,18 +271,9 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
           Denní cíl {formatNumber(settings.goals.kcal, 0)} kcal
         </button>
       </div>
-      <GoalSheet open={goalOpen} onClose={() => setGoalOpen(false)} />
-
-      <div className="toast-anchor" aria-live="polite">
-        <AnimatePresence>
-          {notice && (
-            <motion.div className="toast" initial={{ opacity: 0, y: 14, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.98 }} transition={{ type: "spring", stiffness: 420, damping: 32 }}>
-              <span>{notice.text}</span>
-              <button type="button" onClick={undo}><Undo2 size={15} />Vrátit</button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+      <GoalsSheet open={goalOpen} onClose={() => setGoalOpen(false)} />
+      <WeightSheet open={weightOpen} onClose={() => setWeightOpen(false)} onSaved={weighed} />
+      <UndoToast notice={notice} onUndo={undo} />
 
       <MascotDock mood={mood} hidden={composerOpen} onOpen={onAddFood} fedPulse={fedPulse} eyeTarget={mood === "progress" && !intro ? "#protein-value" : undefined} intro={intro} onIntroDone={onIntroDone} morph={morph} />
     </main>

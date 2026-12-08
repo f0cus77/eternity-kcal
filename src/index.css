@@ -43,6 +43,8 @@
     --inverse-text: #0e0d12;
     --shadow-sheet: 0 -24px 80px rgba(0, 0, 0, .55);
     --halo-strength: 1;
+    /* Týden: čára trendu váhy = plný text, skutečná vážení = --faint */
+    --trend: var(--text);
 
     --font-display: "Display J", "Unbounded", "Geist Sans", sans-serif;
     --font-text: "Geist Sans", "Helvetica Neue", Arial, sans-serif;
@@ -554,7 +556,128 @@
   .food-row .icon-button { width: 38px; height: 38px; border-color: transparent; color: var(--muted); }
 }
 
+/* ──────────────────────────────────────────────
+   Týden, trend váhy, kroky (prosinec 2026). Tenké linky místo karet, akcent jen na dnešku.
+   ────────────────────────────────────────────── */
+@layer components {
+  .num { font-variant-numeric: tabular-nums; }
+  .faint { color: var(--faint); font-weight: 500; }
+  .inline-error { margin: 6px 0 0; padding: 12px 16px; border-radius: var(--r-s); background: var(--surface-2); color: var(--text); font-size: 14px; font-weight: 500; }
+  .field-note--error { color: var(--text); font-weight: 500; }
+
+  /* Ranní lišta na Dnes: čip vážení, po zápisu věta s trendem; v pondělí řádek s review */
+  .morning { display: flex; min-height: 40px; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+  .morning__chip { display: inline-flex; min-height: 40px; align-items: center; gap: 9px; padding: 0 16px 0 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; transition: transform .16s var(--press), background-color .2s; }
+  .morning__chip:active { transform: scale(.97); }
+  .morning__chip > i { width: 7px; height: 7px; border-radius: 50%; background: var(--text); }
+  .morning__chip--quiet { gap: 4px; padding: 0 10px 0 14px; border-color: transparent; background: var(--surface-2); color: var(--muted); font-weight: 500; }
+  .morning__flash { display: inline-flex; min-height: 40px; align-items: center; gap: 8px; margin: 0; color: var(--text); font-size: 14px; font-weight: 600; }
+
+  /* Řádek týdne pod kcal barem + mini pásek */
+  .week-line { display: block; width: 100%; margin-top: 14px; padding: 4px 0; border: 0; background: transparent; text-align: left; transition: transform .16s var(--press); }
+  .week-line:active { transform: scale(.985); }
+  .week-line__text { display: block; color: var(--muted); font-size: 13px; }
+  .week-line__text b { color: var(--text); font-weight: 600; }
+  .mini-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 8px; }
+  .mini-strip > i { position: relative; height: 4px; overflow: hidden; border-radius: 99px; background: var(--surface-2); }
+  .mini-strip b { position: absolute; inset: 0; border-radius: inherit; background: var(--text); opacity: .7; transform-origin: left; transform: scaleX(var(--fill)); transition: transform .5s var(--press); animation: mini-grow .5s var(--glide) calc(var(--i) * 30ms) backwards; }
+  .mini-strip > i[data-status="today"] b { background: var(--accent); opacity: 1; }
+  .mini-strip > i[data-status="future"] { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .mini-strip > i[data-status="future"] b { display: none; }
+  .mini-strip > i[data-status="unlogged"] { background: repeating-linear-gradient(90deg, var(--line-strong) 0 3px, transparent 3px 6px); }
+  @keyframes mini-grow { from { transform: scaleX(0); } }
+
+  /* Kroky: ovladač vedle tréninku, panel se sliderem a rychlými volbami */
+  .activity__check--steps { color: var(--muted); }
+  .activity__toggle.is-on .activity__check--steps { color: var(--bg); }
+  .activity__toggle[aria-expanded="true"] { border-color: var(--text); }
+  .steps-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .18s var(--glide); }
+  .steps-panel.is-open { grid-template-rows: 1fr; }
+  .steps-panel > div { min-height: 0; overflow: hidden; }
+  .steps-panel__inner { padding: 16px 2px 6px; }
+  .steps-panel__value { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; }
+  .steps-panel__value strong { font-family: var(--font-display); font-size: 30px; font-weight: 700; letter-spacing: -.06em; }
+  .steps-panel__value span { color: var(--muted); font-size: 13px; }
+  .steps-panel__presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .steps-panel__presets .chip { min-height: 40px; }
+  .chip--done { margin-left: auto; border-color: transparent; background: var(--surface-2); }
+
+  /* Stránka Týden */
+  .eyebrow { margin: 0; color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: 0; }
+  .big-number { display: flex; align-items: baseline; gap: 8px; margin: 8px 0 0; font-family: var(--font-display); line-height: 1; }
+  .big-number strong { font-size: clamp(42px, 12vw, 58px); font-weight: 700; letter-spacing: -.07em; }
+  .big-number span { color: var(--muted); font-family: var(--font-text); font-size: 14px; }
+  .meta { margin: 10px 0 0; color: var(--muted); font-size: 14px; text-wrap: pretty; }
+  .meta b { color: var(--text); font-weight: 600; }
+  .meta--lead { color: var(--text); font-size: 15px; }
+  .meta--small { font-size: 12px; }
+  .budget { padding: 14px 0 28px; }
+  .block { padding: 26px 0 28px; border-top: 1px solid var(--line); }
+
+  /* Podpis: týdenní pásek */
+  .strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: 22px -4px 0; }
+  .strip__day { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 6px; padding: 4px 0; border: 0; border-radius: 14px; background: transparent; color: var(--muted); transition: transform .16s var(--press); }
+  .strip__day:active { transform: scale(.96); }
+  .strip__top { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; }
+  .strip__capsule { position: relative; width: min(34px, 72%); height: clamp(96px, 26vw, 124px); overflow: hidden; border-radius: 99px; background: var(--surface-2); }
+  .strip__fill { position: absolute; inset: 0; border-radius: inherit; background: var(--text); opacity: .82; transform-origin: 50% 100%; transform: scaleY(var(--fill)); transition: transform .55s var(--press); animation: strip-grow .6s var(--glide) calc(var(--i) * 30ms) backwards; }
+  @keyframes strip-grow { from { transform: scaleY(0); } }
+  .strip__target { position: absolute; left: 5px; right: 5px; bottom: calc(var(--at) * 100%); border-top: 2px dotted var(--muted); }
+  .strip__goal { position: absolute; left: 0; right: 0; bottom: calc(var(--at) * 100%); border-top: 1.5px solid var(--bg); opacity: .9; }
+  .strip__day[data-status="unlogged"] .strip__goal { display: none; }
+  .strip__over { height: 13px; color: var(--faint); font-size: 10px; font-weight: 600; line-height: 13px; }
+  .strip__label { font-size: 12px; font-weight: 600; }
+  .strip__day[data-status="today"] .strip__fill { background: var(--accent); opacity: 1; }
+  .strip__day[data-status="today"] .strip__top { color: var(--text); }
+  .strip__day[data-status="today"] .strip__target { border-color: var(--text); }
+  .strip__day[data-status="future"] .strip__capsule { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+  .strip__day[data-status="future"] .strip__fill { display: none; }
+  .strip__day[data-status="future"] .strip__top { color: var(--faint); }
+  .strip__day[data-status="unlogged"] .strip__capsule { background: repeating-linear-gradient(135deg, var(--line-strong) 0 1.5px, transparent 1.5px 7px); box-shadow: inset 0 0 0 1px var(--line); }
+  .strip__day[data-status="unlogged"] .strip__fill { display: none; }
+  .strip__day[aria-pressed="true"] .strip__label { color: var(--text); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+  .strip-detail { min-height: 22px; margin: 14px 0 0; color: var(--muted); font-size: 13px; }
+  .strip-detail b { color: var(--text); font-weight: 600; }
+
+  /* Trend váhy */
+  .trend-chart { margin: 20px 0 0; }
+  .trend-chart__plot { position: relative; width: 100%; touch-action: pan-y; cursor: crosshair; -webkit-user-select: none; user-select: none; }
+  .trend-chart svg { display: block; overflow: visible; }
+  .tc-line { fill: none; stroke: var(--trend); stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: tc-draw .6s var(--glide) both; }
+  @keyframes tc-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  .tc-dot { fill: var(--faint); animation: tc-fade .3s ease-out calc(var(--i) * 12ms) backwards; }
+  @keyframes tc-fade { from { opacity: 0; } }
+  .tc-target { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 4 5; }
+  .tc-scrub line { stroke: var(--line-strong); stroke-width: 1; }
+  .tc-scrub circle { fill: var(--text); stroke: var(--bg); stroke-width: 2; }
+  .tc-readout b { color: var(--text); font-weight: 600; }
+
+  /* Chytrý cíl */
+  .smart-sentence { margin: 10px 0 0; font-family: var(--font-display); font-size: clamp(18px, 5vw, 21px); font-weight: 600; line-height: 1.3; letter-spacing: -.04em; text-wrap: balance; }
+  .smart-sentence b { font-weight: 700; }
+  .smart-apply { width: 100%; margin-top: 18px; }
+  .learn-dots { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin-top: 16px; }
+  .learn-dots > span { display: flex; gap: 5px; }
+  .learn-dots i { width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+  .learn-dots i[data-on] { background: var(--text); box-shadow: none; }
+  .learn-legend { display: flex; gap: 18px; margin: 8px 0 0; color: var(--faint); font-size: 12px; }
+
+  /* Review */
+  .review__verdict { margin: 10px 0 0; font-family: var(--font-display); font-size: clamp(18px, 5vw, 21px); font-weight: 600; line-height: 1.3; letter-spacing: -.04em; text-wrap: balance; }
+  .review__facts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px; margin: 18px 0 0; }
+  .review__facts dt { color: var(--muted); font-size: 12px; }
+  .review__facts dd { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+  .review__facts b { color: var(--text); font-family: var(--font-display); font-size: 17px; font-weight: 600; letter-spacing: -.04em; }
+
+  /* Jeden sheet cílů */
+  .goals-fields { margin-top: 18px; border-top: 1px solid var(--line); }
+  .field-row[aria-disabled] { opacity: .45; }
+  .field-row input::placeholder { color: var(--faint); }
+}
+
 @media (hover: hover) and (pointer: fine) {
+  .morning__chip:hover, .strip__day:hover .strip__label { color: var(--text); }
+  .week-line:hover .week-line__text { color: var(--text); }
   .quick__add:hover, .icon-button:hover, .step-button:hover, .chip:not(.is-active):hover, .button-secondary:hover { background: var(--surface-2); }
   .meal-row:hover strong, .quick__main:hover strong, .saved-row > button:hover strong { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; }
   .calendar__grid > button:not(.is-selected):not(.has-log):hover { background: var(--surface-2); }

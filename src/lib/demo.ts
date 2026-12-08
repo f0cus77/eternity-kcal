@@ -71,7 +71,7 @@ function build(mode: DemoMode) {
       const count = n === 0 ? 2 : 3 + (random() < 0.4 ? 1 : 0);
       for (let i = 0; i < count; i += 1) {
         const food = FOODS[Math.floor(random() * (weekend ? FOODS.length : FOODS.length - 1))];
-        meals.push(meal(date, i, food, 0.8 + random() * 0.45));
+        meals.push(meal(date, i, food, 1.05 + random() * 0.6));
       }
       activity[dateKey(date)] = { strength: [1, 3, 5].includes(date.getDay()), steps: Math.round((3000 + random() * 11000) / 500) * 500 };
     }

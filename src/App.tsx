@@ -9,12 +9,12 @@ import { useTheme } from "@/hooks/useTheme";
 import { dateKey } from "@/lib/format";
 import { generateId } from "@/lib/generate-id";
 import CustomFoods from "@/pages/CustomFoods";
-import History from "@/pages/History";
 import Index from "@/pages/Index";
+import Week from "@/pages/Week";
 import { useNutritionStore } from "@/store/useNutritionStore";
 import type { MealEntry } from "@/types/nutrition";
 
-type Overlay = "history" | "foods" | null;
+type Overlay = "week" | "foods" | null;
 
 const INTRO_KEY = "eternity:intro-shown";
 const shouldShowIntro = () => {
@@ -35,6 +35,7 @@ export default function App() {
   const openOverlay = (next: Exclude<Overlay, null>) => { setOverlay(next); setShownOverlay(next); };
   // znovu otevřená během zavírání → nechat připojenou
   const pageExited = useCallback(() => setShownOverlay((current) => (overlayRef.current === current ? current : null)), []);
+  const [weekFocus, setWeekFocus] = useState<"review" | undefined>(undefined);
   const [selectedMeal, setSelectedMeal] = useState<MealEntry | null>(null);
   const [fedPulse, setFedPulse] = useState(0);
   const [intro, setIntro] = useState(shouldShowIntro);
@@ -78,7 +79,7 @@ export default function App() {
         removeMeal={removeMeal}
         onOpenMeal={(meal) => { if (!composerOpen) setSelectedMeal(meal); }}
         onAddFood={() => { if (!selectedMeal && !composerShown) { setComposerShown(true); setComposerOpen(true); } }}
-        onOpenHistory={() => openOverlay("history")}
+        onOpenWeek={(focus) => { setWeekFocus(focus); openOverlay("week"); }}
         onOpenFoods={() => openOverlay("foods")}
         composerOpen={composerShown || overlay !== null || selectedMeal !== null}
         morph={composerShown}
@@ -89,7 +90,7 @@ export default function App() {
         onToggleTheme={toggle}
       />
 
-      {shownOverlay === "history" && <History open={overlay === "history"} onExited={pageExited} meals={meals} onClose={() => setOverlay(null)} onOpenMeal={setSelectedMeal} />}
+      {shownOverlay === "week" && <Week open={overlay === "week"} focus={weekFocus} onExited={pageExited} meals={meals} onClose={() => setOverlay(null)} onOpenMeal={setSelectedMeal} />}
       {shownOverlay === "foods" && <CustomFoods open={overlay === "foods"} onExited={pageExited} customFoods={customFoods} addCustomFood={addCustomFood} removeCustomFood={removeCustomFood} updateCustomFood={updateCustomFood} onSaveMeal={saveMeal} onClose={() => setOverlay(null)} />}
 
       <AddFoodModal open={composerOpen} onClose={() => setComposerOpen(false)} onAddMeal={saveMeal} customFoods={customFoods} onExited={() => setComposerShown(false)} />

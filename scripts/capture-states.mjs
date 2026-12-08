@@ -3,7 +3,7 @@ import path from "node:path";
 
 const baseURL = "http://127.0.0.1:8080";
 const output = path.resolve("screenshots");
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, channel: "chrome" });
 
 const dateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 const today = dateKey(new Date());
@@ -70,8 +70,77 @@ async function capture(name, viewport, state) {
   await context.close();
 }
 
-for (const [name, viewport] of [["mobile", { width: 390, height: 844 }], ["desktop", { width: 1440, height: 1000 }]]) {
-  for (const state of ["empty", "loading", "error", "full", "open"]) await capture(name, viewport, state);
+// node scripts/capture-states.mjs tyden → Dnes a Týden ve stavech ?demo=empty|one|typical|heavy,
+// 375 × 812 a 1440 × 900, tmavě i světle, + chyba úložiště a otevřený panel kroků. Data jen v paměti (demo).
+async function captureWeek() {
+  const errors = [];
+  const shot = (page, file) => page.screenshot({ path: path.join(output, `tyden-${file}.png`) });
+  for (const [vp, viewport] of [["375", { width: 375, height: 812 }], ["1440", { width: 1440, height: 900 }]]) {
+    for (const theme of ["dark", "light"]) {
+      for (const state of ["empty", "one", "typical", "heavy"]) {
+        const context = await browser.newContext({ viewport, deviceScaleFactor: 1, colorScheme: theme });
+        await context.addInitScript((t) => { localStorage.setItem("eternity:theme", t); sessionStorage.setItem("eternity:intro-shown", "1"); }, theme);
+        const page = await context.newPage();
+        page.on("pageerror", (error) => errors.push(`${state}/${vp}/${theme}: ${error.message}`));
+        page.on("console", (message) => { if (message.type() === "error") errors.push(`${state}/${vp}/${theme}: ${message.text()}`); });
+        await page.goto(`${baseURL}/?demo=${state}`, { waitUntil: "networkidle" });
+        await page.waitForTimeout(900);
+        const tag = `${state}-${vp}-${theme}`;
+        await shot(page, `dnes-${tag}`);
+        await page.getByRole("button", { name: "Týden", exact: true }).click();
+        const week = page.getByRole("dialog", { name: "Týden" });
+        await week.waitFor();
+        await page.waitForTimeout(1000);
+        await shot(page, `tyden-${tag}`);
+        await week.evaluate((el) => { el.scrollTo({ top: el.scrollHeight * 0.42, behavior: "instant" }); });
+        await page.waitForTimeout(500);
+        await shot(page, `tyden-${tag}-2`);
+        await week.evaluate((el) => { el.scrollTo({ top: el.scrollHeight, behavior: "instant" }); });
+        await page.waitForTimeout(400);
+        await shot(page, `tyden-${tag}-3`);
+        await context.close();
+      }
+    }
+  }
+  // chyba: plné úložiště (?fail=storage) – zápis váhy ukáže inline hlášku, Dnes lištu
+  for (const [vp, viewport] of [["375", { width: 375, height: 812 }], ["1440", { width: 1440, height: 900 }]]) {
+    const context = await browser.newContext({ viewport, deviceScaleFactor: 1, colorScheme: "dark" });
+    await context.addInitScript(() => { sessionStorage.setItem("eternity:intro-shown", "1"); });
+    const page = await context.newPage();
+    await page.goto(`${baseURL}/?demo=empty&fail=storage`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(700);
+    await page.getByRole("button", { name: "Zvážit se" }).click();
+    await page.getByRole("dialog", { name: "Zapsat váhu" }).waitFor();
+    await page.waitForTimeout(600);
+    await page.getByLabel("Váha v kilogramech").fill("84.2");
+    await page.getByRole("button", { name: "Uložit váhu" }).click();
+    await page.waitForTimeout(400);
+    await shot(page, `chyba-vaha-${vp}`);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(600);
+    await page.getByRole("button", { name: /Silový trénink/ }).click();
+    await page.waitForTimeout(300);
+    await shot(page, `chyba-dnes-${vp}`);
+    // kroky: panel se sliderem (bez chyby úložiště)
+    await page.goto(`${baseURL}/?demo=typical`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(700);
+    await page.locator('[aria-controls="steps-panel"]').click();
+    await page.waitForTimeout(400);
+    await page.getByRole("button", { name: "8k" }).click();
+    await page.waitForTimeout(500);
+    await page.locator("#steps-panel").scrollIntoViewIfNeeded();
+    await shot(page, `kroky-${vp}`);
+    await context.close();
+  }
+  if (errors.length) { console.error(`Chyby v konzoli:\n${errors.join("\n")}`); process.exitCode = 1; } else console.log("Týden: screenshoty hotové, konzole bez chyb.");
+}
+
+if (process.argv[2] === "tyden") {
+  await captureWeek();
+} else {
+  for (const [name, viewport] of [["mobile", { width: 390, height: 844 }], ["desktop", { width: 1440, height: 1000 }]]) {
+    for (const state of ["empty", "loading", "error", "full", "open"]) await capture(name, viewport, state);
+  }
 }
 
 await browser.close();

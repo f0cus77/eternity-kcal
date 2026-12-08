@@ -86,3 +86,6 @@ function pickVerdict({ loggedDays, avgKcal, avgGoal, proteinDays, trendDelta, we
   }
   return `Zprasený o ~${formatNumber(Math.round(over / 10) * 10, 0)} kcal denně. Tenhle týden se to srovná.`;
 }
+
+/** localStorage: ISO týden, jehož review už uživatel viděl (řádek na Dnes v pondělí pak zmizí). */
+export const REVIEW_SEEN_KEY = "eternity:review-seen";
