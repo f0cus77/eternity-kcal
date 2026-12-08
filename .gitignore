@@ -1,0 +1,7 @@
+.vercel
+node_modules/
+dist/
+redesign-*.png
+_redesign_test.cjs
+.codex-ui-check/
+screenshots/

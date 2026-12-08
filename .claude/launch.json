@@ -1,0 +1,87 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "kcal",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "port": 8080
+    },
+    {
+      "name": "designtests",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["C:/Users/matou/designtests/serve.js", "5210"],
+      "port": 5210
+    },
+    {
+      "name": "onejournal-redesign",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["C:/Users/matou/OneDrive/Plocha/onejournal-redesign/serve.js", "5230"],
+      "port": 5230
+    },
+    {
+      "name": "kcal-prod",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "preview", "--", "--port", "4173", "--strictPort"],
+      "port": 4173
+    },
+    {
+      "name": "hezkee",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "../hezkee-web",
+        "run",
+        "dev"
+      ],
+      "port": 5180
+    },
+    {
+      "name": "leady-demo",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "../lead-dashboard",
+        "run",
+        "dev",
+        "--",
+        "--mode",
+        "demo",
+        "--port",
+        "5191",
+        "--strictPort"
+      ],
+      "port": 5191
+    },
+    {
+      "name": "leady-live",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "../lead-dashboard",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5192",
+        "--strictPort"
+      ],
+      "port": 5192
+    },
+    {
+      "name": "leady-prod",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "../lead-dashboard",
+        "run",
+        "preview",
+        "--",
+        "--port",
+        "5193",
+        "--strictPort"
+      ],
+      "port": 5193
+    }
+  ]
+}

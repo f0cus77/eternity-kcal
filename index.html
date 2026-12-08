@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="cs" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0E0D12" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" href="/pwa-icon-e-192.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon-e.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- iOS spouštěcí obrázky (scripts/startup-images.mjs) -->
+    <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/splash/dark-750x1334.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/splash/dark-828x1792.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/splash/dark-1125x2436.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/splash/dark-1242x2688.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/splash/dark-1170x2532.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/splash/dark-1284x2778.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/splash/dark-1179x2556.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/splash/dark-1290x2796.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/splash/dark-1206x2622.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/splash/dark-1320x2868.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/splash/dark-1260x2736.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" href="/splash/light-750x1334.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" href="/splash/light-828x1792.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="/splash/light-1125x2436.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="/splash/light-1242x2688.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="/splash/light-1170x2532.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="/splash/light-1284x2778.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="/splash/light-1179x2556.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="/splash/light-1290x2796.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="/splash/light-1206x2622.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="/splash/light-1320x2868.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait) and (prefers-color-scheme: light)" href="/splash/light-1260x2736.png" />
+    <meta name="description" content="Soukromé sledování jídel s prioritou bílkovin." />
+    <title>Eternity</title>
+    <script>
+      // Vzhled a splash ještě před načtením JS: žádný bílý ani černý záblesk.
+      (function () {
+        var root = document.documentElement;
+        var mode = null;
+        try { mode = localStorage.getItem("eternity:theme"); } catch (e) {}
+        var light = mode === "light" || (mode !== "dark" && matchMedia("(prefers-color-scheme: light)").matches);
+        root.className = light ? "light" : "dark";
+        if (light) {
+          document.querySelector('meta[name="theme-color"]').setAttribute("content", "#F5F3F7");
+          document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').setAttribute("content", "default");
+        }
+        var intro = true;
+        try { intro = sessionStorage.getItem("eternity:intro-shown") !== "1"; } catch (e) {}
+        if (!intro || matchMedia("(prefers-reduced-motion: reduce)").matches) root.classList.add("no-splash");
+      })();
+    </script>
+    <style>
+      html { background: #0e0d12; }
+      html.light { background: #f5f3f7; }
+      .boot-splash { position: fixed; inset: 0; z-index: 95; background: inherit; }
+      html.no-splash .boot-splash { display: none; }
+      .boot-blob { position: absolute; top: 50%; left: 50%; width: 190px; height: 177px; margin: -88.5px 0 0 -95px; }
+      .boot-blob::before { content: ""; position: absolute; inset: -42%; border-radius: 50%; background: radial-gradient(closest-side, rgba(249, 80, 161, .5), rgba(249, 80, 161, .16) 52%, rgba(249, 80, 161, 0)); }
+      html.light .boot-blob::before { opacity: .55; }
+      .boot-blob i { position: absolute; inset: 4%; border-radius: 52% 48% 50% 50% / 50% 52% 48% 50%; background: radial-gradient(circle at 44% 56%, rgba(255, 225, 236, .35), transparent 52%), linear-gradient(225deg, #335fcf, #9342c1 26%, #da3dc0 50%, #ff658d 74%, #ff9344); box-shadow: inset 0 0 0 3px rgba(255, 154, 200, .55); }
+      .boot-blob i::after { content: ""; position: absolute; left: 22%; top: 20%; width: 11%; height: 5.5%; border-radius: 50%; background: rgba(255, 255, 255, .72); transform: rotate(-30deg); }
+      .boot-blob b, .boot-blob b::after { position: absolute; top: 36.7%; left: 33.9%; width: 13%; height: 22.6%; border-radius: 99px; background: #fff; box-shadow: 0 0 10px #fff, 0 0 22px rgba(255, 255, 255, .7); }
+      .boot-blob b::after { content: ""; top: 0; left: 147%; width: 100%; height: 100%; }
+    </style>
+  </head>
+  <body>
+    <div class="boot-splash" aria-hidden="true"><div class="boot-blob"><i></i><b></b></div></div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
