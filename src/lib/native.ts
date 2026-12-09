@@ -11,7 +11,7 @@ import type { PortionSource } from "@/lib/portion";
 import { currentWeight, readProfile, recordWeight, writeProfile } from "@/lib/profile-storage";
 import { useNutritionStore } from "@/store/useNutritionStore";
 
-type SheetResult = { cancelled: boolean; value?: number; action?: "log" | "set"; kcal?: number; protein?: number; target?: number; weeks?: number };
+type SheetResult = { cancelled: boolean; value?: number; action?: string; kcal?: number; protein?: number; target?: number; weeks?: number };
 
 interface EternityNativePlugin {
   present(options: Record<string, unknown>): Promise<SheetResult>;
@@ -191,4 +191,134 @@ export function startNativeGlass(): () => void {
     window.removeEventListener("resize", scheduleGlass);
     tap.then((h) => h.remove()).catch(() => undefined);
   };
+}
+
+// ── Nativní okna Zapsat jídlo a Detail jídla ──
+// Swift kreslí okno (skutečné Liquid Glass). Výpočty, AI analýza a ukládání zůstávají tady ve webu:
+// AI požadavek přijde z nativního okna jako událost „analyze“, web ho pošle na /api/analyze (Gemini na Vercelu)
+// a výsledek vrátí přes analysisResult. Ukládá se stejnými funkcemi jako ve webovém okně.
+
+import { analyzeFood, analyzeFoodPhoto, OfflineError, warmUpAnalysis, type AnalyzedFoodItem } from "@/services/api";
+import { itemFrom, mealFromItems, sourceFromFood, sourceFromItem, sumMacros } from "@/lib/portion";
+import { generateId } from "@/lib/generate-id";
+import type { CustomFood, FoodItem, MealEntry } from "@/types/nutrition";
+
+interface NativeBridgeExtra {
+  analysisResult(options: Record<string, unknown>): Promise<void>;
+  addListener(event: "analyze", handler: (data: { requestId: string; kind: "text" | "photo"; text?: string; base64?: string; mode?: "food" | "label" }) => void): Promise<PluginListenerHandle>;
+}
+const Bridge = Native as unknown as NativeBridgeExtra & typeof Native;
+
+/** Popis řádku pro nativní okno – stejné rozsahy a kroky jako webový GramPicker. */
+export function lineSpec(source: PortionSource, amount: number) {
+  const isGrams = source.unit === "grams";
+  const pieces = source.servingLabel === "ks";
+  const unit = isGrams ? measureUnit(source) : pieces ? "ks" : "×";
+  const presets = isGrams
+    ? [...new Set([...(source.measure === "ml" ? ML_PRESETS : GRAM_PRESETS), Math.round(source.baseGrams), Math.round(source.defaultAmount)])].filter((v) => v > 0).sort((a, b) => a - b)
+    : Array.from({ length: source.maxServings ?? 4 }, (_, i) => i + 1);
+  const perUnit = isGrams ? 1 / Math.max(1, source.baseGrams) : 1;
+  return {
+    key: source.key, name: source.name, unit, amount,
+    min: isGrams ? 5 : pieces ? 1 : 0.5, max: isGrams ? 2000 : pieces ? 20 : 10, step: isGrams ? 5 : pieces ? 1 : 0.5,
+    presets, proteinPerUnit: source.per.protein * perUnit, kcalPerUnit: source.per.kcal * perUnit,
+  };
+}
+
+// koncepty z poslední AI analýzy (klíč řádku → zdroj), ať jde při uložení postavit jídlo stejně jako na webu
+let drafts = new Map<string, PortionSource>();
+
+const draftSource = (item: AnalyzedFoodItem): PortionSource => ({
+  key: item.id, name: item.name, unit: "grams", ...(item.unit === "ml" ? { measure: "ml" as const } : {}),
+  baseGrams: 100, per: item.per100g, defaultAmount: item.amount,
+});
+
+const base64ToFile = (base64: string) => {
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  return new File([bytes], "foto.jpg", { type: "image/jpeg" });
+};
+
+/** Jednou při startu appky: obsluha AI požadavků z nativního okna. */
+export function startNativeAnalysis(): () => void {
+  if (!isNative()) return () => undefined;
+  const handle = Bridge.addListener("analyze", async ({ requestId, kind, text, base64, mode }) => {
+    try {
+      const result = kind === "text" ? await analyzeFood(text ?? "") : await analyzeFoodPhoto(base64ToFile(base64 ?? ""), mode ?? "food");
+      const sources = result.items.map(draftSource);
+      drafts = new Map(sources.map((s) => [s.key, s]));
+      await Bridge.analysisResult({ requestId, ok: true, comment: result.comment, lines: sources.map((s) => lineSpec(s, s.defaultAmount)) });
+    } catch (reason) {
+      await Bridge.analysisResult({
+        requestId, ok: false, offline: reason instanceof OfflineError,
+        error: reason instanceof Error ? reason.message : "Analýza se nepovedla.",
+      });
+    }
+  });
+  return () => { handle.then((h) => h.remove()).catch(() => undefined); };
+}
+
+type ComposeResult = SheetResult & {
+  amounts?: Record<string, number>; comment?: string; key?: string; amount?: number;
+  name?: string; grams?: number; kcalValue?: number; proteinValue?: number;
+};
+
+/** Zapsat jídlo – nativní okno. Vrací uložené jídlo, nebo null. */
+export async function nativeCompose(customFoods: CustomFood[], onSave: (meal: MealEntry) => void | Promise<void>): Promise<MealEntry | null> {
+  warmUpAnalysis();
+  const saved = customFoods.map(sourceFromFood);
+  const result = (await present("compose", { saved: saved.map((s) => lineSpec(s, s.defaultAmount)) })) as ComposeResult | null;
+  if (!result) return null;
+  const today = dateKey(new Date());
+  let items: FoodItem[] = [];
+  let note = "";
+  if (result.action === "drafts" && result.amounts) {
+    items = Object.entries(result.amounts).flatMap(([key, amount]) => { const s = drafts.get(key); return s ? [itemFrom(s, amount)] : []; });
+    note = result.comment ?? "";
+  } else if (result.action === "saved" && result.key && result.amount) {
+    const s = saved.find((x) => x.key === result.key);
+    if (s) { items = [itemFrom(s, result.amount)]; note = "Z uložených jídel"; }
+  } else if (result.action === "manual") {
+    items = [{
+      id: generateId(), name: result.name?.trim() || "Jídlo", grams: result.grams || undefined,
+      kcal: Math.round(result.kcalValue ?? 0), protein: Math.round((result.proteinValue ?? 0) * 10) / 10,
+      carbs: 0, fat: 0, fibre: 0, sugar: 0,
+    }];
+    note = "Zapsáno ručně";
+  }
+  if (!items.length) return null;
+  const meal = mealFromItems(items, today, note);
+  await onSave(meal);
+  return meal;
+}
+
+/** Detail jídla – nativní okno. Akce provádějí stejné funkce jako webový detail. */
+export async function nativeMealDetail(meal: MealEntry, handlers: {
+  update: (meal: MealEntry) => void | Promise<void>;
+  remove: (id: string) => void | Promise<void>;
+  saveFood: (food: CustomFood) => void | Promise<void>;
+  copy: (meal: MealEntry) => void | Promise<void>;
+}, title: string): Promise<void> {
+  const lines = meal.items.map((item) => ({ id: item.id, source: sourceFromItem(item) }));
+  const when = new Date(meal.timestamp).toLocaleString("cs-CZ", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  const result = (await present("meal", {
+    title, subtitle: when, comment: meal.comment ?? "", isToday: meal.date === dateKey(new Date()),
+    lines: lines.map(({ id, source }) => ({ ...lineSpec(source, source.defaultAmount), key: id })),
+  })) as (SheetResult & { amounts?: Record<string, number>; name?: string }) | null;
+  if (!result) return;
+  const amountOf = (id: string, fallback: number) => result.amounts?.[id] ?? fallback;
+  const items = lines.map(({ id, source }) => ({ ...itemFrom(source, amountOf(id, source.defaultAmount)), id }));
+  switch (result.action) {
+    case "save": await handlers.update({ ...meal, items, total: sumMacros(items) }); break;
+    case "copy": await handlers.copy(meal); break;
+    case "delete": await handlers.remove(meal.id); break;
+    case "saveFood": {
+      const total = sumMacros(items);
+      const grams = lines.reduce((sum, { id, source }) => sum + (source.unit === "grams" && source.measure !== "ml" ? amountOf(id, source.defaultAmount) : 0), 0);
+      await handlers.saveFood({
+        id: generateId(), name: (result.name ?? title).trim() || title, macrosPerServing: total,
+        unit: grams > 0 ? "grams" : "serving", servingGrams: grams > 0 ? Math.round(grams) : undefined, maxServings: grams > 0 ? undefined : 4,
+      });
+      break;
+    }
+  }
 }

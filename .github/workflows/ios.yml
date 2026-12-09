@@ -52,7 +52,7 @@ jobs:
           APP=$(find build/sim -path "*Debug-iphonesimulator/App.app" -maxdepth 5 | head -1)
           xcrun simctl install "$DEV" "$APP"
           mkdir -p shots
-          for k in home grams steps weight goals; do
+          for k in home compose composeResult meal grams goals; do
             xcrun simctl launch --terminate-running-process "$DEV" app.eternity.kcal -nativeDemo $k
             sleep 16
             xcrun simctl io "$DEV" screenshot "shots/$k.png"

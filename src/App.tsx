@@ -5,7 +5,8 @@ import AddFoodModal from "@/components/AddFoodModal";
 import { MascotIntro } from "@/components/Mascot";
 import MealDetailModal from "@/components/MealDetailModal";
 import UpdatePrompt from "@/components/UpdatePrompt";
-import { setGlassVisible, startNativeGlass } from "@/lib/native";
+import { isNative, nativeCompose, nativeMealDetail, setGlassVisible, startNativeAnalysis, startNativeGlass } from "@/lib/native";
+import { mealName } from "@/components/MealCard";
 import { useTheme } from "@/hooks/useTheme";
 import { dateKey } from "@/lib/format";
 import { generateId } from "@/lib/generate-id";
@@ -74,6 +75,11 @@ export default function App() {
   // iOS appka: nativní sklo nad tlačítky Dnes – schované, když je otevřená stránka nebo okno
   const glassHidden = intro || composerShown || overlay !== null || selectedMeal !== null;
   useEffect(() => startNativeGlass(), []);
+  useEffect(() => startNativeAnalysis(), []);
+  const openMeal = (meal: MealEntry) => {
+    if (!isNative()) return setSelectedMeal(meal);
+    nativeMealDetail(meal, { update: addMeal, remove: removeMeal, saveFood: addCustomFood, copy: copyToToday }, mealName(meal));
+  };
   useEffect(() => { setGlassVisible(!glassHidden); }, [glassHidden, theme]);
 
   return (
@@ -83,8 +89,12 @@ export default function App() {
         customFoods={customFoods}
         onSaveMeal={saveMeal}
         removeMeal={removeMeal}
-        onOpenMeal={(meal) => { if (!composerOpen) setSelectedMeal(meal); }}
-        onAddFood={() => { if (!selectedMeal && !composerShown) { setComposerShown(true); setComposerOpen(true); } }}
+        onOpenMeal={(meal) => { if (!composerOpen) openMeal(meal); }}
+        onAddFood={() => {
+          // iOS appka: nativní okno Zapsat jídlo (skutečné Liquid Glass), web dál počítá a ukládá
+          if (isNative()) { nativeCompose(customFoods, saveMeal); return; }
+          if (!selectedMeal && !composerShown) { setComposerShown(true); setComposerOpen(true); }
+        }}
         onOpenWeek={(focus) => { setWeekFocus(focus); openOverlay("week"); }}
         onOpenFoods={() => openOverlay("foods")}
         composerOpen={composerShown || overlay !== null || selectedMeal !== null}
@@ -96,7 +106,7 @@ export default function App() {
         onToggleTheme={toggle}
       />
 
-      {shownOverlay === "week" && <Week open={overlay === "week"} focus={weekFocus} onExited={pageExited} meals={meals} onClose={() => setOverlay(null)} onOpenMeal={setSelectedMeal} />}
+      {shownOverlay === "week" && <Week open={overlay === "week"} focus={weekFocus} onExited={pageExited} meals={meals} onClose={() => setOverlay(null)} onOpenMeal={openMeal} />}
       {shownOverlay === "foods" && <CustomFoods open={overlay === "foods"} onExited={pageExited} customFoods={customFoods} addCustomFood={addCustomFood} removeCustomFood={removeCustomFood} updateCustomFood={updateCustomFood} onSaveMeal={saveMeal} onClose={() => setOverlay(null)} />}
 
       <AddFoodModal open={composerOpen} onClose={() => setComposerOpen(false)} onAddMeal={saveMeal} customFoods={customFoods} onExited={() => setComposerShown(false)} />
