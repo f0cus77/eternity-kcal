@@ -40,7 +40,12 @@ jobs:
         continue-on-error: true
         run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO | tail -5
-          DEV=$(xcrun simctl list devices available | grep -E "iPhone 1[6-9] Pro \(" | head -1 | grep -oE "[0-9A-F-]{36}")
+          # simulátor s iOS 26+, aby screenshoty ukazovaly Liquid Glass (výchozí bývá iOS 18)
+          RT=$(xcrun simctl list runtimes | grep -E "^iOS (2[6-9]|[3-9][0-9])" | tail -1 | grep -oE "com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+")
+          DT=$(xcrun simctl list devicetypes | grep -E "iPhone 1[6-9] Pro \(" | tail -1 | grep -oE "com.apple.CoreSimulator.SimDeviceType.[A-Za-z0-9-]+")
+          echo "Runtime $RT, zařízení $DT"
+          if [ -n "$RT" ] && [ -n "$DT" ]; then DEV=$(xcrun simctl create Eternity "$DT" "$RT"); else
+            DEV=$(xcrun simctl list devices available | grep -E "iPhone 1[6-9] Pro \(" | head -1 | grep -oE "[0-9A-F-]{36}"); fi
           echo "Simulátor $DEV"
           xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
           xcrun simctl ui "$DEV" appearance dark

@@ -171,7 +171,7 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
                     Haptics.play("light")
                     self?.notifyListeners("barTap", data: ["id": item.id])
                 }
-                let host = UIHostingController(rootView: button)
+                let host = UIHostingController(rootView: button.tint(Color(red: 0.976, green: 0.314, blue: 0.631)))
                 host.sizingOptions = .intrinsicContentSize
                 host.view.backgroundColor = .clear
                 host.view.translatesAutoresizingMaskIntoConstraints = false
