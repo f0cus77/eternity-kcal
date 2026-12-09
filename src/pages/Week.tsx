@@ -9,6 +9,7 @@ import TrendChart from "@/components/TrendChart";
 import UndoToast, { type Notice } from "@/components/UndoToast";
 import WeekStrip from "@/components/WeekStrip";
 import WeightSheet from "@/components/WeightSheet";
+import { isNative, nativeGoals, nativeWeight } from "@/lib/native";
 import { useUserSettings } from "@/hooks/useUserSettings";
 import { useWeekData } from "@/hooks/useWeek";
 import { addDays, isoWeek, longDate, parseKey, shortDate } from "@/lib/dates";
@@ -40,6 +41,10 @@ export default function Week({ open, focus, onExited, meals, onClose, onOpenMeal
   const [selected, setSelected] = useState(today);
   const [goalsOpen, setGoalsOpen] = useState(false);
   const [weightOpen, setWeightOpen] = useState(false);
+  // po uložení v nativním panelu znovu vykreslit (váhy a profil se čtou z úložiště)
+  const [, refresh] = useState(0);
+  const openGoals = () => (isNative() ? nativeGoals().then(() => refresh((n) => n + 1)) : setGoalsOpen(true));
+  const openWeight = () => (isNative() ? nativeWeight().then(() => refresh((n) => n + 1)) : setWeightOpen(true));
   const [notice, setNotice] = useState<Notice | null>(null);
   const noticeTimer = useRef(0);
   const previousKcal = useRef(goals.kcal);
@@ -108,7 +113,7 @@ export default function Week({ open, focus, onExited, meals, onClose, onOpenMeal
         <header className="page-header">
           <button type="button" className="icon-button" onClick={onClose} aria-label="Zpět"><ArrowLeft size={19} /></button>
           <h1><span className="gt">Týden</span></h1>
-          <button type="button" className="icon-button" onClick={() => setGoalsOpen(true)} aria-label="Upravit cíle"><Pencil size={17} /></button>
+          <button type="button" className="icon-button" onClick={openGoals} aria-label="Upravit cíle"><Pencil size={17} /></button>
         </header>
 
         {/* 1. zbývá tento týden + pásek */}
@@ -160,7 +165,7 @@ export default function Week({ open, focus, onExited, meals, onClose, onOpenMeal
             </>
           )}
           <div className="weight-actions">
-            <button type="button" className="text-button" onClick={() => setWeightOpen(true)}>Zapsat váhu</button>
+            <button type="button" className="text-button" onClick={openWeight}>Zapsat váhu</button>
           </div>
         </section>
 

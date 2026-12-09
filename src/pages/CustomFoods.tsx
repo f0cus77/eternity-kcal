@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { ArrowLeft, Plus, Search, Trash2 } from "lucide-react";
 
 import GramPicker, { amountLabel } from "@/components/GramPicker";
+import { isNative, nativeGrams } from "@/lib/native";
 import Page from "@/components/Page";
 import Sheet from "@/components/Sheet";
 import { dateKey, formatNumber } from "@/lib/format";
@@ -94,7 +95,22 @@ export default function CustomFoodsPage({ open, onExited, customFoods, addCustom
               return (
                 <div key={food.id} className={isOpen ? "quick is-open" : "quick"}>
                   <div className="quick__row">
-                    <button type="button" className="quick__main" aria-expanded={isOpen} onClick={() => setOpenId(isOpen ? null : food.id)}>
+                    <button
+                      type="button"
+                      className="quick__main"
+                      aria-expanded={isOpen}
+                      onClick={async () => {
+                        if (!isNative()) return setOpenId(isOpen ? null : food.id);
+                        const result = await nativeGrams(source, amount, "Zapsat dnes");
+                        if (!result) return;
+                        setAmounts((current) => ({ ...current, [source.key]: result.amount }));
+                        if (result.log) {
+                          await onSaveMeal(mealFromItems([itemFrom(source, result.amount)], dateKey(new Date()), "Z uložených jídel"));
+                          setLogged(food.id);
+                          window.setTimeout(() => setLogged(null), 2200);
+                        }
+                      }}
+                    >
                       <strong>{source.name}</strong>
                       <small>{amountLabel(source, amount)}, {formatNumber(preview.protein)} g bílkovin, {formatNumber(preview.kcal, 0)} kcal</small>
                     </button>

@@ -12,6 +12,7 @@ import RollingNumber from "@/components/RollingNumber";
 import ThemeToggle from "@/components/ThemeToggle";
 import UndoToast, { type Notice } from "@/components/UndoToast";
 import WeightSheet from "@/components/WeightSheet";
+import { haptic, isNative, nativeGoals, nativeGrams, nativeSteps, nativeWeight } from "@/lib/native";
 import { MiniStrip } from "@/components/WeekStrip";
 import type { Theme } from "@/hooks/useTheme";
 import { useUserSettings } from "@/hooks/useUserSettings";
@@ -98,14 +99,38 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
 
   const amountOf = (source: PortionSource) => amounts[source.key] ?? source.defaultAmount;
 
-  const logQuick = async (source: PortionSource) => {
-    const amount = amountOf(source);
+  const logQuick = async (source: PortionSource, override?: number) => {
+    const amount = override ?? amountOf(source);
+    haptic("medium");
     const meal = mealFromItems([itemFrom(source, amount)], todayKey);
     await onSaveMeal(meal);
     setOpenQuick(null);
     setNotice({ text: `${source.name}, ${amountLabel(source, amount)}. Zapsáno.`, id: meal.id });
     window.clearTimeout(noticeTimer.current);
     noticeTimer.current = window.setTimeout(() => setNotice(null), 4200);
+  };
+
+  // v iOS appce: nativní panel místo rozbalovacího výběru gramů
+  const openNativeQuick = async (source: PortionSource) => {
+    const result = await nativeGrams(source, amountOf(source), "Zapsat");
+    if (!result) return;
+    setAmounts((current) => ({ ...current, [source.key]: result.amount }));
+    if (result.log) await logQuick(source, result.amount);
+  };
+
+  const openWeight = () => {
+    if (!isNative()) return setWeightOpen(true);
+    nativeWeight().then((kg) => { if (kg !== null) weighed(kg); });
+  };
+
+  const openSteps = () => {
+    if (!isNative()) return setStepsOpen((open) => !open);
+    nativeSteps(steps).then((value) => { if (value !== null) setSteps(todayKey, value); });
+  };
+
+  const openGoals = () => {
+    if (!isNative()) return setGoalOpen(true);
+    nativeGoals();
   };
 
   const undo = () => {
@@ -150,7 +175,7 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
           <div className="morning" aria-live="polite">
             <AnimatePresence mode="popLayout" initial={false}>
               {showWeighChip && (
-                <motion.button key="weigh" type="button" className="morning__chip" onClick={() => setWeightOpen(true)} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={chipSpring}>
+                <motion.button key="weigh" type="button" className="morning__chip" onClick={openWeight} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={chipSpring}>
                   <i aria-hidden="true" />Zvážit se
                 </motion.button>
               )}
@@ -196,7 +221,7 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
                 <span>Silový trénink</span>
                 <small>+{formatNumber(strengthKcal(weight), 0)} kcal</small>
               </button>
-              <button type="button" className={stepsBonus > 0 ? "activity__toggle is-on" : "activity__toggle"} aria-expanded={stepsOpen} aria-controls="steps-panel" onClick={() => setStepsOpen((open) => !open)}>
+              <button type="button" className={stepsBonus > 0 ? "activity__toggle is-on" : "activity__toggle"} aria-expanded={stepsOpen} aria-controls="steps-panel" onClick={openSteps}>
                 <span className="activity__check activity__check--steps" aria-hidden="true"><Footprints size={13} strokeWidth={2.4} /></span>
                 <span className="num">{steps > 0 ? `${formatNumber(steps, 0)} kroků` : "Kroky"}</span>
                 <small>{stepsBonus > 0 ? `+${formatNumber(stepsBonus, 0)} kcal` : steps > 0 ? "pod 1 000 nic navíc" : "zapiš dnešní"}</small>
@@ -230,7 +255,7 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
                 return (
                   <div key={source.key} className={isOpen ? "quick is-open" : "quick"}>
                     <div className="quick__row">
-                      <button type="button" className="quick__main" aria-expanded={isOpen} onClick={() => setOpenQuick(isOpen ? null : source.key)}>
+                      <button type="button" className="quick__main" aria-expanded={isOpen} onClick={() => (isNative() ? openNativeQuick(source) : setOpenQuick(isOpen ? null : source.key))}>
                         <strong>{source.name}</strong>
                         <small>{amountLabel(source, amount)}, {formatNumber(preview.protein)} g bílkovin, {formatNumber(preview.kcal, 0)} kcal</small>
                       </button>
@@ -262,11 +287,14 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
           </div>
         </section>
 
-        <nav className="destinations" aria-label="Další">
-          <button type="button" className="button-secondary" onClick={() => onOpenWeek()}>Týden</button>
-          <button type="button" className="button-secondary" onClick={onOpenFoods}>Moje jídla</button>
-        </nav>
-        <button type="button" className="goal-link" onClick={() => setGoalOpen(true)}>
+        {/* v iOS appce je nahrazuje nativní skleněná lišta vedle maskota */}
+        {!isNative() && (
+          <nav className="destinations" aria-label="Další">
+            <button type="button" className="button-secondary" onClick={() => onOpenWeek()}>Týden</button>
+            <button type="button" className="button-secondary" onClick={onOpenFoods}>Moje jídla</button>
+          </nav>
+        )}
+        <button type="button" className="goal-link" onClick={openGoals}>
           <SlidersHorizontal size={15} aria-hidden="true" />
           Denní cíl {formatNumber(settings.goals.kcal, 0)} kcal
         </button>

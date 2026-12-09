@@ -36,6 +36,28 @@ jobs:
           mkdir -p build/Payload
           cp -R build/Eternity.xcarchive/Products/Applications/App.app build/Payload/
           cd build && zip -qr Eternity.ipa Payload && ls -lh Eternity.ipa
+      - name: Screenshoty nativních panelů ze simulátoru
+        continue-on-error: true
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO | tail -5
+          DEV=$(xcrun simctl list devices available | grep -E "iPhone 1[6-9] Pro \(" | head -1 | grep -oE "[0-9A-F-]{36}")
+          echo "Simulátor $DEV"
+          xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
+          xcrun simctl ui "$DEV" appearance dark
+          APP=$(find build/sim -path "*Debug-iphonesimulator/App.app" -maxdepth 5 | head -1)
+          xcrun simctl install "$DEV" "$APP"
+          mkdir -p shots
+          for k in bar grams steps weight goals; do
+            xcrun simctl launch --terminate-running-process "$DEV" app.eternity.kcal -nativeDemo $k
+            sleep 16
+            xcrun simctl io "$DEV" screenshot "shots/$k.png"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots/
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: Eternity.ipa
