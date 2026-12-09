@@ -172,7 +172,7 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
         let finish: ([String: Any]?) -> Void = { box.finish($0) }
 
         let root: AnyView
-        var detents: [UISheetPresentationController.Detent] = [.medium(), .large()]
+        var detents: Set<PresentationDetent> = [.medium, .large]
         switch kind {
         case "goals":
             root = AnyView(GoalsPanel(
@@ -184,7 +184,7 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
                 strengthKcal: Int(P.num(params, "strengthKcal") ?? 0),
                 finish: finish))
             // pod plnou výškou zůstává panel plovoucí a skleněný (iOS 26 dává plné výšce neprůhledné pozadí)
-            detents = [.custom(identifier: .init("goals")) { context in context.maximumDetentValue * 0.86 }, .large()]
+            detents = [.fraction(0.86), .large]
         case "weight":
             root = AnyView(WeightPanel(value: P.num(params, "value") ?? 75, finish: finish))
         case "steps":
@@ -222,19 +222,23 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
 
-        let host = UIHostingController(rootView: root
+        // Panel otevírá SwiftUI (.sheet) z průhledné vrstvy – jen tak jde pozadí panelu nastavit na Glass.clear.
+        // (UIKit present vždy použije výchozí, mléčnější sklo systému.)
+        let sheetContent = root
             .tint(accent)
             .environment(\.locale, Locale(identifier: "cs_CZ"))
-            .modifier(ClearSheetBackground()))
-        host.overrideUserInterfaceStyle = dark ? .dark : .light
-        if let sheet = host.sheetPresentationController {
-            sheet.detents = detents
-            sheet.prefersGrabberVisible = true
-            sheet.delegate = box
-        }
-        box.host = host
+            .presentationDetents(detents)
+            .presentationDragIndicator(.visible)
+            .modifier(ClearSheetBackground())
+        let overlay = UIHostingController(rootView: SheetPresenter(model: box.model, content: AnyView(sheetContent)) { [weak box] in
+            box?.didDismiss()
+        })
+        overlay.view.backgroundColor = .clear
+        overlay.modalPresentationStyle = .overFullScreen
+        overlay.overrideUserInterfaceStyle = dark ? .dark : .light
+        box.host = overlay
         Haptics.play("light")
-        top.present(host, animated: true)
+        top.present(overlay, animated: false)
     }
 
     // MARK: Skleněná lišta vedle maskota
@@ -335,10 +339,31 @@ func cz(_ value: Double, _ fraction: Int = 0) -> String {
 }
 
 /// Výsledek panelu: zavolá se jednou – tlačítkem, nebo stažením panelu dolů (= zrušeno).
-final class SheetResult: NSObject, UISheetPresentationControllerDelegate {
+final class SheetModel: ObservableObject {
+    @Published var shown = false
+}
+
+/// Průhledná vrstva, která panel otevře přes SwiftUI .sheet a po zavření zmizí.
+struct SheetPresenter: View {
+    @ObservedObject var model: SheetModel
+    let content: AnyView
+    let onDismiss: () -> Void
+
+    var body: some View {
+        Color.clear
+            .ignoresSafeArea()
+            .sheet(isPresented: $model.shown, onDismiss: onDismiss) { content }
+            .onAppear { model.shown = true }
+    }
+}
+
+/// Výsledek panelu: zavolá se jednou – tlačítkem, nebo stažením panelu dolů (= zrušeno).
+final class SheetResult: NSObject {
     private let completion: ([String: Any]) -> Void
-    weak var host: UIViewController?
+    let model = SheetModel()
+    var host: UIViewController?
     private var done = false
+    private var output: [String: Any] = ["cancelled": true]
 
     init(completion: @escaping ([String: Any]) -> Void) {
         self.completion = completion
@@ -348,16 +373,18 @@ final class SheetResult: NSObject, UISheetPresentationControllerDelegate {
         guard !done else { return }
         done = true
         if result != nil { Haptics.play("success") }
-        host?.dismiss(animated: true)
         var out: [String: Any] = ["cancelled": result == nil]
         result?.forEach { out[$0.key] = $0.value }
-        completion(out)
+        output = out
+        model.shown = false
     }
 
-    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-        guard !done else { return }
+    /// panel dojel dolů (tlačítkem i stažením) → schovat vrstvu a ohlásit výsledek
+    func didDismiss() {
+        host?.dismiss(animated: false)
+        host = nil
         done = true
-        completion(["cancelled": true])
+        completion(output)
     }
 }
 
@@ -779,7 +806,7 @@ struct ClearSheetBackground: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content.presentationBackground {
-                Rectangle().fill(.clear).glassEffect(.clear, in: .rect)
+                Rectangle().fill(Color.clear).glassEffect(.clear, in: .rect)
             }
         } else {
             content
