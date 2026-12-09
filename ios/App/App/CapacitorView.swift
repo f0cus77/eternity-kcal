@@ -229,7 +229,9 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
             .environment(\.locale, Locale(identifier: "cs_CZ"))
             .presentationDetents(detents)
             .presentationDragIndicator(.visible)
-            .modifier(ClearSheetBackground())
+            // pozadí panelu = výchozí systémové Liquid Glass: je opravdu průhledné (vidí stránku pod sebou)
+            // a řídí se nastavením iOS Zobrazení → Liquid Glass (Clear / Tinted). Vlastní Glass.clear pozadí
+            // stránku pod panelem nevidí a vyšlo by skoro plné.
         let overlay = UIHostingController(rootView: SheetPresenter(model: box.model, content: AnyView(sheetContent)) { [weak box] in
             box?.didDismiss()
         })
