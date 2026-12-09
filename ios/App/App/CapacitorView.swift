@@ -294,6 +294,31 @@ struct HeroNumber: View {
     }
 }
 
+/// Liquid Glass jen na iOS 26+ (tvůj iPhone); starší iOS dostane běžná systémová tlačítka.
+extension View {
+    @ViewBuilder func glassButton(prominent: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            if prominent { self.buttonStyle(.glassProminent) } else { self.buttonStyle(.glass) }
+        } else {
+            if prominent { self.buttonStyle(.borderedProminent) } else { self.buttonStyle(.bordered) }
+        }
+    }
+}
+
+/// Skupina skleněných prvků – na iOS 26 se sousední sklo slévá a přelévá (GlassEffectContainer).
+struct GlassGroup<Content: View>: View {
+    let spacing: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) { content() }
+        } else {
+            content()
+        }
+    }
+}
+
 /// Skleněné tlačítko předvolby; vybraná je plná (glassProminent).
 struct PresetButton: View {
     let title: String
@@ -301,11 +326,7 @@ struct PresetButton: View {
     let action: () -> Void
 
     var body: some View {
-        if selected {
-            Button(title, action: action).buttonStyle(.glassProminent)
-        } else {
-            Button(title, action: action).buttonStyle(.glass)
-        }
+        Button(title, action: action).glassButton(prominent: selected)
     }
 }
 
@@ -321,7 +342,7 @@ struct BarButton: View {
                 .padding(.horizontal, 4)
                 .padding(.vertical, 6)
         }
-        .buttonStyle(.glass)
+        .glassButton()
         .controlSize(.large)
     }
 }
@@ -416,7 +437,7 @@ struct GoalsPanel: View {
                         if hasTarget, let target { out["target"] = (target * 10).rounded() / 10 }
                         finish(out)
                     }
-                    .buttonStyle(.glassProminent)
+                    .glassButton(prominent: true)
                     .disabled(!targetValid || protein <= 0)
                 }
             }
@@ -475,7 +496,7 @@ struct WeightPanel: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Uložit", systemImage: "checkmark") { finish(["value": Double(whole) + Double(tenth) / 10]) }
-                        .buttonStyle(.glassProminent)
+                        .glassButton(prominent: true)
                 }
             }
         }
@@ -516,7 +537,7 @@ struct StepsPanel: View {
                     Text("30k").font(.caption).foregroundStyle(.secondary)
                 }
                 .sensoryFeedback(.selection, trigger: steps)
-                GlassEffectContainer(spacing: 10) {
+                GlassGroup(spacing: 10) {
                     HStack(spacing: 10) {
                         ForEach(presets, id: \.self) { preset in
                             PresetButton(title: "\(Int(preset / 1000))k", selected: steps == preset) {
@@ -537,7 +558,7 @@ struct StepsPanel: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Hotovo", systemImage: "checkmark") { finish(["value": Int(steps)]) }
-                        .buttonStyle(.glassProminent)
+                        .glassButton(prominent: true)
                 }
             }
         }
@@ -617,7 +638,7 @@ struct GramsPanel: View {
 
                 if !presets.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        GlassEffectContainer(spacing: 8) {
+                        GlassGroup(spacing: 8) {
                             HStack(spacing: 8) {
                                 ForEach(presets, id: \.self) { preset in
                                     PresetButton(title: label(preset), selected: amount == preset) {
@@ -640,7 +661,7 @@ struct GramsPanel: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                     }
-                    .buttonStyle(.glassProminent)
+                    .glassButton(prominent: true)
                     .controlSize(.large)
                 }
                 Spacer(minLength: 0)
