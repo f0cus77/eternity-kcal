@@ -372,7 +372,7 @@ final class SheetResult: NSObject {
     func finish(_ result: [String: Any]?) {
         guard !done else { return }
         done = true
-        if result != nil { Haptics.play("success") }
+        Haptics.play(result != nil ? "success" : "soft")
         var out: [String: Any] = ["cancelled": result == nil]
         result?.forEach { out[$0.key] = $0.value }
         output = out
@@ -413,6 +413,11 @@ struct HeroNumber: View {
 /// Liquid Glass jen na iOS 26+ (tvůj iPhone); starší iOS dostane běžná systémová tlačítka.
 extension View {
     @ViewBuilder func glassButton(prominent: Bool = false) -> some View {
+        self.simultaneousGesture(TapGesture().onEnded { Haptics.play(prominent ? "medium" : "light") })
+            .glassButtonStyle(prominent: prominent)
+    }
+
+    @ViewBuilder func glassButtonStyle(prominent: Bool) -> some View {
         if #available(iOS 26.0, *) {
             // neutrální tint (bílá / téměř černá) → text na výrazném skle v opačné barvě, jinak by splynul
             // běžná tlačítka: varianta .clear (průhlednější, víc láme okraje – jako nastavení „Clear“ v iOS)
@@ -1319,6 +1324,7 @@ struct ComposePanel: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .simultaneousGesture(TapGesture().onEnded { Haptics.play("light") })
                                 .modifier(GlassCard())
                             }
                         }

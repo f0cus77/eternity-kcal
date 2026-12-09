@@ -182,6 +182,13 @@ export function startNativeGlass(): () => void {
   // animace vstupu (framer-motion) mění polohy bez mutací DOM → krátké dorovnání
   const timer = window.setInterval(scheduleGlass, 300);
   window.addEventListener("resize", scheduleGlass);
+  const feel = (event: Event) => {
+    if (!event.isTrusted) return;
+    const target = (event.target as HTMLElement | null)?.closest("button, a, [role='button'], [role='tab'], label, input, select, textarea, summary");
+    if (target && !(target as HTMLButtonElement).disabled) haptic(event.type === "change" ? "selection" : "light");
+  };
+  document.addEventListener("click", feel, true);
+  document.addEventListener("change", feel, true);
   const tap = Native.addListener("glassTap", ({ id }) => {
     document.querySelector<HTMLElement>(`[data-glass="${CSS.escape(id)}"]`)?.click();
   });
@@ -189,6 +196,8 @@ export function startNativeGlass(): () => void {
   return () => {
     mutation.disconnect(); resize.disconnect(); window.clearInterval(timer);
     window.removeEventListener("resize", scheduleGlass);
+    document.removeEventListener("click", feel, true);
+    document.removeEventListener("change", feel, true);
     tap.then((h) => h.remove()).catch(() => undefined);
   };
 }
