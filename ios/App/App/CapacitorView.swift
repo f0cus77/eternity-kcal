@@ -421,7 +421,7 @@ extension View {
         if #available(iOS 26.0, *) {
             // neutrální tint (bílá / téměř černá) → text na výrazném skle v opačné barvě, jinak by splynul
             // běžná tlačítka: varianta .clear (průhlednější, víc láme okraje – jako nastavení „Clear“ v iOS)
-            if prominent { self.buttonStyle(.glassProminent).foregroundStyle(Color(uiColor: .systemBackground)) } else { self.buttonStyle(.glass(.clear)) }
+            if prominent { self.buttonStyle(.glassProminent).foregroundStyle(Color(uiColor: .systemBackground)) } else { self.buttonStyle(.glass) }
         } else {
             if prominent { self.buttonStyle(.borderedProminent).foregroundStyle(Color(uiColor: .systemBackground)) } else { self.buttonStyle(.bordered) }
         }
@@ -1015,7 +1015,8 @@ struct GlassCard: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.glassEffect(.clear, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            // uvnitř clear panelu běžné sklo, ať mají karty viditelný okraj (clear na clear by zmizelo)
+            content.glassEffect(.regular, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
         } else {
             content.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
         }
