@@ -476,7 +476,7 @@ struct GoalsPanel: View {
             Form {
                 Section {
                     HeroNumber(value: kcal, text: cz(kcal), caption: "kcal denně")
-                    Slider(value: $kcal, in: 500...4000, step: 50) {
+                    Slider(value: snapped($kcal, step: 50), in: 500...4000) {
                         Text("Denní cíl kalorií")
                     } minimumValueLabel: {
                         Text("500").font(.caption).foregroundStyle(.secondary)
@@ -620,7 +620,7 @@ struct StepsPanel: View {
         NavigationStack {
             VStack(spacing: 18) {
                 HeroNumber(value: steps, text: cz(steps), caption: bonus > 0 ? "kroků · +\(bonus) kcal" : steps > 0 ? "kroků · pod 1 000 nic navíc" : "kroků")
-                Slider(value: $steps, in: 0...30000, step: 500) {
+                Slider(value: snapped($steps, step: 500), in: 0...30000) {
                     Text("Dnešní kroky")
                 } minimumValueLabel: {
                     Text("0").font(.caption).foregroundStyle(.secondary)
@@ -722,7 +722,7 @@ struct GramsPanel: View {
                 .animation(.snappy(duration: 0.2), value: amount)
 
                 HStack(spacing: 12) {
-                    Slider(value: $amount, in: minValue...sliderMax, step: step)
+                    Slider(value: snapped($amount, step: step), in: minValue...sliderMax)
                         .sensoryFeedback(.selection, trigger: amount)
                     Stepper("Množství", value: $amount, in: minValue...maxValue, step: step).labelsHidden()
                 }
@@ -1050,7 +1050,7 @@ struct SavedAmountView: View {
         VStack(spacing: 16) {
             HeroNumber(value: amount, text: spec.label(amount), caption: "\(cz(amount * spec.proteinPerUnit, 1)) g bílkovin · \(cz(amount * spec.kcalPerUnit, 0)) kcal")
             HStack(spacing: 12) {
-                Slider(value: $amount, in: spec.min...Swift.min(spec.max, Swift.max(600, amount)), step: spec.step)
+                Slider(value: snapped($amount, step: spec.step), in: spec.min...Swift.min(spec.max, Swift.max(600, amount)))
                     .sensoryFeedback(.selection, trigger: amount)
                 Stepper("Množství", value: $amount, in: spec.min...spec.max, step: spec.step).labelsHidden()
             }
@@ -1479,4 +1479,9 @@ struct MealPanel: View {
         }
         .glassButton(prominent: prominent)
     }
+}
+
+/// Slider bez kroku (iOS 26 jinak kreslí pod něj tečky) – hodnota se zaokrouhluje na krok tady.
+func snapped(_ value: Binding<Double>, step: Double) -> Binding<Double> {
+    Binding(get: { value.wrappedValue }, set: { value.wrappedValue = (($0 / step).rounded() * step) })
 }
