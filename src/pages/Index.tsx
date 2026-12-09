@@ -175,7 +175,7 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
           <div className="morning" aria-live="polite">
             <AnimatePresence mode="popLayout" initial={false}>
               {showWeighChip && (
-                <motion.button key="weigh" type="button" className="morning__chip" onClick={openWeight} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={chipSpring}>
+                <motion.button key="weigh" type="button" className="morning__chip" data-glass="weigh" data-glass-kind="pill" data-glass-icon="scalemass" data-glass-label="Zvážit se" onClick={openWeight} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={chipSpring}>
                   <i aria-hidden="true" />Zvážit se
                 </motion.button>
               )}
@@ -216,12 +216,16 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
               <MiniStrip days={days} />
             </button>
             <div className="activity" role="group" aria-label="Dnešní aktivita">
-              <button type="button" className={todayActivity?.strength ? "activity__toggle is-on" : "activity__toggle"} aria-pressed={Boolean(todayActivity?.strength)} onClick={() => toggleStrength(todayKey)}>
+              <button type="button" className={todayActivity?.strength ? "activity__toggle is-on" : "activity__toggle"} aria-pressed={Boolean(todayActivity?.strength)} onClick={() => toggleStrength(todayKey)}
+                data-glass="strength" data-glass-kind="tile" data-glass-icon={todayActivity?.strength ? "checkmark.circle.fill" : "circle"} data-glass-on={String(Boolean(todayActivity?.strength))}
+                data-glass-label="Silový trénink" data-glass-sub={`+${formatNumber(strengthKcal(weight), 0)} kcal`}>
                 <span className="activity__check" aria-hidden="true"><Check size={13} strokeWidth={3} /></span>
                 <span>Silový trénink</span>
                 <small>+{formatNumber(strengthKcal(weight), 0)} kcal</small>
               </button>
-              <button type="button" className={stepsBonus > 0 ? "activity__toggle is-on" : "activity__toggle"} aria-expanded={stepsOpen} aria-controls="steps-panel" onClick={openSteps}>
+              <button type="button" className={stepsBonus > 0 ? "activity__toggle is-on" : "activity__toggle"} aria-expanded={stepsOpen} aria-controls="steps-panel" onClick={openSteps}
+                data-glass="steps" data-glass-kind="tile" data-glass-icon="figure.walk" data-glass-on={String(stepsBonus > 0)}
+                data-glass-label={steps > 0 ? `${formatNumber(steps, 0)} kroků` : "Kroky"} data-glass-sub={stepsBonus > 0 ? `+${formatNumber(stepsBonus, 0)} kcal` : steps > 0 ? "pod 1 000 nic navíc" : "zapiš dnešní"}>
                 <span className="activity__check activity__check--steps" aria-hidden="true"><Footprints size={13} strokeWidth={2.4} /></span>
                 <span className="num">{steps > 0 ? `${formatNumber(steps, 0)} kroků` : "Kroky"}</span>
                 <small>{stepsBonus > 0 ? `+${formatNumber(stepsBonus, 0)} kcal` : steps > 0 ? "pod 1 000 nic navíc" : "zapiš dnešní"}</small>
@@ -259,7 +263,7 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
                         <strong>{source.name}</strong>
                         <small>{amountLabel(source, amount)}, {formatNumber(preview.protein)} g bílkovin, {formatNumber(preview.kcal, 0)} kcal</small>
                       </button>
-                      <button type="button" className="quick__add" aria-label={`Zapsat ${source.name}, ${amountLabel(source, amount)}`} onClick={() => logQuick(source)}>
+                      <button type="button" className="quick__add" data-glass={`add-${source.key}`} data-glass-kind="circle" data-glass-icon="plus" aria-label={`Zapsat ${source.name}, ${amountLabel(source, amount)}`} onClick={() => logQuick(source)}>
                         <Plus size={19} />
                       </button>
                     </div>
@@ -288,8 +292,8 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
         </section>
 
         <nav className="destinations" aria-label="Další">
-          <button type="button" className="button-secondary" onClick={() => onOpenWeek()}>Týden</button>
-          <button type="button" className="button-secondary" onClick={onOpenFoods}>Moje jídla</button>
+          <button type="button" className="button-secondary" data-glass="week" data-glass-kind="pill" data-glass-icon="calendar" data-glass-label="Týden" onClick={() => onOpenWeek()}>Týden</button>
+          <button type="button" className="button-secondary" data-glass="foods" data-glass-kind="pill" data-glass-icon="fork.knife" data-glass-label="Moje jídla" onClick={onOpenFoods}>Moje jídla</button>
         </nav>
         <button type="button" className="goal-link" onClick={openGoals}>
           <SlidersHorizontal size={15} aria-hidden="true" />

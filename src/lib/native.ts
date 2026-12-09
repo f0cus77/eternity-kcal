@@ -18,7 +18,12 @@ interface EternityNativePlugin {
   haptic(options: { style: "light" | "medium" | "soft" | "selection" | "success" | "error" }): Promise<void>;
   setBar(options: { visible: boolean; dark: boolean }): Promise<void>;
   addListener(event: "barTap", handler: (data: { id: "week" | "foods" }) => void): Promise<PluginListenerHandle>;
+  addListener(event: "glassTap", handler: (data: { id: string }) => void): Promise<PluginListenerHandle>;
+  setGlass(options: { items: GlassItem[]; visible: boolean; dark: boolean; dock?: Rect }): Promise<void>;
 }
+
+type Rect = { x: number; y: number; w: number; h: number };
+type GlassItem = Rect & { id: string; kind: string; label?: string; sub?: string; icon?: string; on?: boolean };
 
 const Native = registerPlugin<EternityNativePlugin>("EternityNative");
 
@@ -123,4 +128,67 @@ export async function nativeGrams(source: PortionSource, amount: number, actionL
   });
   if (!result || result.value === undefined) return null;
   return { amount: Math.round(result.value * 10) / 10, log: result.action === "log" };
+}
+
+// ── Nativní Liquid Glass nad webovými tlačítky ──
+// Tlačítka s atributem data-glass vykreslí iOS jako skutečné sklo (UIKit/SwiftUI) přímo ve scrollovací
+// vrstvě WKWebView, takže scrollují s obsahem. Web je jen zneviditelní (zůstávají v layoutu) a klepnutí
+// z nativního tlačítka přepošle na původní element. V prohlížeči se nic z toho nespouští.
+
+let glassVisible = true;
+let lastSent = "";
+let scheduled = 0;
+
+const collectGlass = (): GlassItem[] =>
+  [...document.querySelectorAll<HTMLElement>("[data-glass]")]
+    .filter((el) => el.getClientRects().length > 0 && !el.closest("[inert]"))
+    .map((el) => {
+      const r = el.getBoundingClientRect();
+      const d = el.dataset;
+      return {
+        id: d.glass!, kind: d.glassKind ?? "pill",
+        x: Math.round(r.left + window.scrollX), y: Math.round(r.top + window.scrollY), w: Math.round(r.width), h: Math.round(r.height),
+        label: d.glassLabel, sub: d.glassSub, icon: d.glassIcon, on: d.glassOn === "true",
+      };
+    });
+
+const syncGlass = () => {
+  scheduled = 0;
+  const dockEl = document.querySelector<HTMLElement>(".dock-anchor");
+  const dr = dockEl?.getBoundingClientRect();
+  const payload = { items: collectGlass(), visible: glassVisible, dark: dark(), dock: dr ? { x: dr.left, y: dr.top, w: dr.width, h: dr.height } : undefined };
+  const json = JSON.stringify(payload);
+  if (json === lastSent) return;
+  lastSent = json;
+  Native.setGlass(payload).catch(() => undefined);
+};
+
+const scheduleGlass = () => { if (!scheduled) scheduled = window.requestAnimationFrame(syncGlass); };
+
+export const setGlassVisible = (visible: boolean) => {
+  if (!isNative()) return;
+  glassVisible = visible;
+  scheduleGlass();
+};
+
+/** Spustí synchronizaci (jednou při startu appky). Vrací úklid. */
+export function startNativeGlass(): () => void {
+  if (!isNative()) return () => undefined;
+  document.documentElement.classList.add("native-glass");
+  const mutation = new MutationObserver(scheduleGlass);
+  mutation.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-glass-label", "data-glass-sub", "data-glass-on", "data-glass-icon", "class", "inert", "style"] });
+  const resize = new ResizeObserver(scheduleGlass);
+  resize.observe(document.body);
+  // animace vstupu (framer-motion) mění polohy bez mutací DOM → krátké dorovnání
+  const timer = window.setInterval(scheduleGlass, 300);
+  window.addEventListener("resize", scheduleGlass);
+  const tap = Native.addListener("glassTap", ({ id }) => {
+    document.querySelector<HTMLElement>(`[data-glass="${CSS.escape(id)}"]`)?.click();
+  });
+  scheduleGlass();
+  return () => {
+    mutation.disconnect(); resize.disconnect(); window.clearInterval(timer);
+    window.removeEventListener("resize", scheduleGlass);
+    tap.then((h) => h.remove()).catch(() => undefined);
+  };
 }

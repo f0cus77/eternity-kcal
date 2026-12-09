@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import Capacitor
+import WebKit
 
 // Eternity – nativní vrstva nad webem (hybrid).
 // Web zůstává celý (maskot, výpočty, ukládání). Swift přidává jen skutečné iOS 26 prvky:
@@ -56,8 +57,37 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "present", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "haptic", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "setBar", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "setBar", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setGlass", returnType: CAPPluginReturnPromise)
     ]
+
+    private lazy var glassLayer = GlassLayer { [weak self] id in
+        Haptics.play("light")
+        self?.notifyListeners("glassTap", data: ["id": id])
+    }
+
+    /// Web posílá polohy tlačítek s data-glass (souřadnice dokumentu) → nativní sklo ve scrollu WKWebView.
+    @objc func setGlass(_ call: CAPPluginCall) {
+        let params = Self.params(of: call)
+        let visible = (params["visible"] as? Bool) ?? true
+        let dark = (params["dark"] as? Bool) ?? true
+        let items: [GlassItem] = ((params["items"] as? [Any]) ?? []).compactMap { raw in
+            guard let d = raw as? [String: Any], let id = d["id"] as? String else { return nil }
+            return GlassItem(
+                id: id, kind: d["kind"] as? String ?? "pill",
+                frame: CGRect(x: P.num(d, "x") ?? 0, y: P.num(d, "y") ?? 0, width: P.num(d, "w") ?? 0, height: P.num(d, "h") ?? 0),
+                label: d["label"] as? String, sub: d["sub"] as? String, icon: d["icon"] as? String, on: (d["on"] as? Bool) ?? false)
+        }
+        var dock: CGRect?
+        if let d = params["dock"] as? [String: Any] {
+            dock = CGRect(x: P.num(d, "x") ?? 0, y: P.num(d, "y") ?? 0, width: P.num(d, "w") ?? 0, height: P.num(d, "h") ?? 0)
+        }
+        DispatchQueue.main.async {
+            guard let webView = self.bridge?.webView else { return call.resolve() }
+            self.glassLayer.update(items: items, visible: visible, dark: dark, dock: dock, in: webView)
+            call.resolve()
+        }
+    }
 
     private var barHosts: [UIViewController] = []
 
@@ -147,7 +177,8 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
 
         let host = UIHostingController(rootView: root
             .tint(accent)
-            .environment(\.locale, Locale(identifier: "cs_CZ")))
+            .environment(\.locale, Locale(identifier: "cs_CZ"))
+            .modifier(ClearSheetBackground()))
         host.overrideUserInterfaceStyle = dark ? .dark : .light
         if let sheet = host.sheetPresentationController {
             sheet.detents = detents
@@ -301,7 +332,8 @@ extension View {
     @ViewBuilder func glassButton(prominent: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
             // neutrální tint (bílá / téměř černá) → text na výrazném skle v opačné barvě, jinak by splynul
-            if prominent { self.buttonStyle(.glassProminent).foregroundStyle(Color(uiColor: .systemBackground)) } else { self.buttonStyle(.glass) }
+            // běžná tlačítka: varianta .clear (průhlednější, víc láme okraje – jako nastavení „Clear“ v iOS)
+            if prominent { self.buttonStyle(.glassProminent).foregroundStyle(Color(uiColor: .systemBackground)) } else { self.buttonStyle(.glass(.clear)) }
         } else {
             if prominent { self.buttonStyle(.borderedProminent).foregroundStyle(Color(uiColor: .systemBackground)) } else { self.buttonStyle(.bordered) }
         }
@@ -681,6 +713,166 @@ struct GramsPanel: View {
                     Button("Hotovo", systemImage: "checkmark") { finish(["value": amount, "action": "set"]) }
                 }
             }
+        }
+    }
+}
+
+// MARK: - Průhledné (clear) pozadí panelů
+
+struct ClearSheetBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.presentationBackground {
+                Rectangle().fill(.clear).glassEffect(.clear, in: .rect)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+// MARK: - Nativní sklo nad webovými tlačítky
+
+struct GlassItem: Equatable {
+    let id: String
+    let kind: String
+    let frame: CGRect
+    let label: String?
+    let sub: String?
+    let icon: String?
+    let on: Bool
+}
+
+struct GlassItemView: View {
+    let item: GlassItem
+    let tap: () -> Void
+
+    private var radius: CGFloat {
+        switch item.kind {
+        case "tile": return 18
+        case "circle": return item.frame.height / 2
+        default: return item.frame.height / 2
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch item.kind {
+        case "circle":
+            Image(systemName: item.icon ?? "plus").font(.system(size: 19, weight: .medium))
+        case "tile":
+            HStack(spacing: 10) {
+                Image(systemName: item.icon ?? "circle")
+                    .font(.system(size: 20, weight: .semibold))
+                    .symbolRenderingMode(.hierarchical)
+                    .contentTransition(.symbolEffect(.replace))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.label ?? "").font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                    if let sub = item.sub {
+                        Text(sub).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+        default:
+            HStack(spacing: 7) {
+                if let icon = item.icon { Image(systemName: icon).font(.system(size: 14, weight: .semibold)) }
+                Text(item.label ?? "").font(.system(size: 15, weight: .semibold)).lineLimit(1)
+            }
+            .padding(.horizontal, 14)
+        }
+    }
+
+    var body: some View {
+        Button(action: tap) {
+            content
+                .foregroundStyle(item.on ? Color.primary : Color.primary.opacity(0.92))
+                .frame(width: item.frame.width, height: item.frame.height)
+                .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .modifier(GlassShape(radius: radius, on: item.on))
+        .sensoryFeedback(.selection, trigger: item.on)
+        .accessibilityLabel(item.label ?? item.id)
+    }
+}
+
+struct GlassShape: ViewModifier {
+    let radius: CGFloat
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            // clear = průhledné sklo s lomem okrajů; zapnuté (trénink, kroky) jemně zbarvené
+            content.glassEffect(on ? Glass.clear.tint(Color.white.opacity(0.22)).interactive() : Glass.clear.interactive(),
+                                in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        } else {
+            content.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        }
+    }
+}
+
+/// Spravuje skleněná tlačítka ve scrollView webu: scrollují s obsahem bez zpoždění, sklo láme skutečný obsah pod nimi.
+final class GlassLayer: NSObject {
+    private var hosts: [String: UIHostingController<GlassItemView>] = [:]
+    private var items: [String: GlassItem] = [:]
+    private let onTap: (String) -> Void
+    private var dock: CGRect?
+    private var visible = true
+    private weak var webView: WKWebView?
+    private var observation: NSKeyValueObservation?
+
+    init(onTap: @escaping (String) -> Void) {
+        self.onTap = onTap
+    }
+
+    func update(items newItems: [GlassItem], visible: Bool, dark: Bool, dock: CGRect?, in webView: WKWebView) {
+        self.webView = webView
+        self.dock = dock
+        self.visible = visible
+        let scrollView = webView.scrollView
+        if observation == nil {
+            // u maskota (dole uprostřed) sklo schovat, ať ho tlačítka při scrollu nepřekrývají
+            observation = scrollView.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in
+                DispatchQueue.main.async { self?.applyVisibility() }
+            }
+        }
+        let ids = Set(newItems.map(\.id))
+        for (id, host) in hosts where !ids.contains(id) {
+            host.view.removeFromSuperview()
+            hosts[id] = nil
+            items[id] = nil
+        }
+        for item in newItems {
+            let tap = { [weak self] in self?.onTap(item.id) }
+            if let host = hosts[item.id] {
+                if items[item.id] != item { host.rootView = GlassItemView(item: item, tap: tap) }
+            } else {
+                let host = UIHostingController(rootView: GlassItemView(item: item, tap: tap))
+                host.view.backgroundColor = .clear
+                scrollView.addSubview(host.view)
+                hosts[item.id] = host
+            }
+            hosts[item.id]?.overrideUserInterfaceStyle = dark ? .dark : .light
+            hosts[item.id]?.view.frame = item.frame
+            items[item.id] = item
+        }
+        applyVisibility()
+    }
+
+    private func applyVisibility() {
+        guard let webView else { return }
+        for (id, host) in hosts {
+            var show = visible
+            if show, let dock, let item = items[id] {
+                let onScreen = webView.scrollView.convert(item.frame, to: webView)
+                if onScreen.insetBy(dx: -6, dy: -6).intersects(dock) { show = false }
+            }
+            let alpha: CGFloat = show ? 1 : 0
+            if host.view.alpha != alpha {
+                UIView.animate(withDuration: 0.18) { host.view.alpha = alpha }
+            }
+            host.view.isUserInteractionEnabled = show
         }
     }
 }

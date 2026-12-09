@@ -5,6 +5,7 @@ import AddFoodModal from "@/components/AddFoodModal";
 import { MascotIntro } from "@/components/Mascot";
 import MealDetailModal from "@/components/MealDetailModal";
 import UpdatePrompt from "@/components/UpdatePrompt";
+import { setGlassVisible, startNativeGlass } from "@/lib/native";
 import { useTheme } from "@/hooks/useTheme";
 import { dateKey } from "@/lib/format";
 import { generateId } from "@/lib/generate-id";
@@ -69,6 +70,11 @@ export default function App() {
     const timer = window.setTimeout(finishIntro, 3000);
     return () => window.clearTimeout(timer);
   }, [intro, finishIntro]);
+
+  // iOS appka: nativní sklo nad tlačítky Dnes – schované, když je otevřená stránka nebo okno
+  const glassHidden = intro || composerShown || overlay !== null || selectedMeal !== null;
+  useEffect(() => startNativeGlass(), []);
+  useEffect(() => { setGlassVisible(!glassHidden); }, [glassHidden, theme]);
 
   return (
     <>
