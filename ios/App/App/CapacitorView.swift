@@ -844,12 +844,12 @@ final class GlassLayer: NSObject {
             items[id] = nil
         }
         for item in newItems {
-            let tap = { [weak self] in self?.onTap(item.id) }
+            let tap: () -> Void = { [weak self] in self?.onTap(item.id) }
             if let host = hosts[item.id] {
                 if items[item.id] != item { host.rootView = GlassItemView(item: item, tap: tap) }
             } else {
                 let host = UIHostingController(rootView: GlassItemView(item: item, tap: tap))
-                host.view.backgroundColor = .clear
+                host.view.backgroundColor = UIColor.clear
                 scrollView.addSubview(host.view)
                 hosts[item.id] = host
             }
