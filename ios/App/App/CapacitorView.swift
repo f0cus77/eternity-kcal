@@ -25,14 +25,13 @@ final class EternityBridgeViewController: CAPBridgeViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        // jen pro screenshoty ze simulátoru: `-nativeDemo goals|weight|steps|grams|bar`
+        // jen pro screenshoty ze simulátoru: `-nativeDemo home|goals|weight|steps|grams`
         let args = ProcessInfo.processInfo.arguments
         if let index = args.firstIndex(of: "-nativeDemo"), index + 1 < args.count {
             let kind = args[index + 1]
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
                 guard let self else { return }
-                self.native.showBar(visible: true, dark: true, on: self)
-                if kind != "bar" {
+                if kind != "home" {
                     self.native.show(kind: kind, params: EternityNativePlugin.demoParams(kind), dark: true, from: self) { _ in }
                 }
             }
@@ -105,7 +104,8 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
         while let next = top.presentedViewController { top = next }
 
         let box = SheetResult(completion: completion)
-        let accent = dark ? Color(red: 0.976, green: 0.314, blue: 0.631) : Color(red: 0.788, green: 0.176, blue: 0.592)
+        // neutrální akcent: bílá v tmavém motivu, téměř černá ve světlém
+        let accent = dark ? Color.white : Color(red: 0.09, green: 0.08, blue: 0.11)
         let finish: ([String: Any]?) -> Void = { box.finish($0) }
 
         let root: AnyView
@@ -120,7 +120,8 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
                 weight: P.num(params, "weight"),
                 strengthKcal: Int(P.num(params, "strengthKcal") ?? 0),
                 finish: finish))
-            detents = [.large()]
+            // pod plnou výškou zůstává panel plovoucí a skleněný (iOS 26 dává plné výšce neprůhledné pozadí)
+            detents = [.custom(identifier: .init("goals")) { context in context.maximumDetentValue * 0.86 }, .large()]
         case "weight":
             root = AnyView(WeightPanel(value: P.num(params, "value") ?? 75, finish: finish))
         case "steps":
@@ -171,7 +172,7 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
                     Haptics.play("light")
                     self?.notifyListeners("barTap", data: ["id": item.id])
                 }
-                let host = UIHostingController(rootView: button.tint(Color(red: 0.976, green: 0.314, blue: 0.631)))
+                let host = UIHostingController(rootView: button.tint(Color.white))
                 host.sizingOptions = .intrinsicContentSize
                 host.view.backgroundColor = .clear
                 host.view.translatesAutoresizingMaskIntoConstraints = false
@@ -205,6 +206,7 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
         case "goals": return ["kcal": 2250, "protein": 140, "target": 78.0, "weeks": 12, "weight": 82.4, "strengthKcal": 380]
         case "weight": return ["value": 82.4]
         case "steps": return ["value": 8500, "weight": 82.4]
+        case "web": return [:]
         default: return ["name": "Kuřecí prsa, syrová", "unit": "g", "value": 150, "min": 5, "max": 2000, "step": 5,
                          "presets": [50, 100, 150, 200, 250, 300], "proteinPerUnit": 0.228, "kcalPerUnit": 1.02, "actionLabel": "Zapsat"]
         }

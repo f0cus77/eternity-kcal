@@ -5,7 +5,6 @@ import AddFoodModal from "@/components/AddFoodModal";
 import { MascotIntro } from "@/components/Mascot";
 import MealDetailModal from "@/components/MealDetailModal";
 import UpdatePrompt from "@/components/UpdatePrompt";
-import { onNativeBarTap, setNativeBar } from "@/lib/native";
 import { useTheme } from "@/hooks/useTheme";
 import { dateKey } from "@/lib/format";
 import { generateId } from "@/lib/generate-id";
@@ -70,14 +69,6 @@ export default function App() {
     const timer = window.setTimeout(finishIntro, 3000);
     return () => window.clearTimeout(timer);
   }, [intro, finishIntro]);
-
-  // iOS appka: skleněná lišta Týden / Jídla vedle maskota – schovaná, když je otevřené okno nebo stránka
-  const barHidden = intro || composerShown || overlay !== null || selectedMeal !== null;
-  useEffect(() => { setNativeBar(!barHidden); }, [barHidden, theme]);
-  useEffect(() => onNativeBarTap((id) => {
-    if (id === "week") { setWeekFocus(undefined); openOverlay("week"); } else openOverlay("foods");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), []);
 
   return (
     <>

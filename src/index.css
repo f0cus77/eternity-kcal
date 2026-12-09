@@ -718,3 +718,92 @@
   cursor: pointer;
 }
 .field-row .unit-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* ══════════════════════════════════════════════════════════════
+   Liquid Glass (vzhled iOS 26) pro webové části: okna, tlačítka, oznámení.
+   Mimo @layer → přebíjí základní styly výš. Neutrální barvy, žádná magenta.
+   Recept: průsvitná tónovaná plocha + silný blur se sytostí + lesk shora (::before)
+   + světlá hrana nahoře a jemná dole (inset stíny) + měkký stín pod sklem.
+   ══════════════════════════════════════════════════════════════ */
+:root, :root.dark {
+  --lg-fill: rgba(42, 39, 48, .34);
+  --lg-fill-strong: rgba(58, 54, 64, .5);
+  --lg-sheen: linear-gradient(180deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .02) 48%, rgba(255, 255, 255, .05));
+  --lg-edge: rgba(255, 255, 255, .16);
+  --lg-rim: inset 0 1px 0 rgba(255, 255, 255, .32), inset 0 -1px 0 rgba(255, 255, 255, .07), inset 1px 0 0 rgba(255, 255, 255, .05), inset -1px 0 0 rgba(255, 255, 255, .05);
+  --lg-drop: 0 10px 28px -12px rgba(0, 0, 0, .6);
+  --lg-blur: blur(20px) saturate(190%) brightness(1.06);
+  --lg-blur-sheet: blur(38px) saturate(200%) brightness(1.04);
+  --lg-prominent: linear-gradient(180deg, rgba(255, 255, 255, .96), rgba(236, 233, 240, .88));
+  --lg-prominent-text: #0e0d12;
+}
+:root.light {
+  --lg-fill: rgba(255, 255, 255, .3);
+  --lg-fill-strong: rgba(255, 255, 255, .68);
+  --lg-sheen: linear-gradient(180deg, rgba(255, 255, 255, .6), rgba(255, 255, 255, .08) 46%, rgba(255, 255, 255, .3));
+  --lg-edge: rgba(255, 255, 255, .85);
+  --lg-rim: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(255, 255, 255, .55), 0 0 0 1px rgba(23, 21, 28, .06);
+  --lg-drop: 0 10px 28px -14px rgba(23, 21, 28, .28);
+  --lg-blur: blur(20px) saturate(180%);
+  --lg-blur-sheet: blur(36px) saturate(190%);
+  --lg-prominent: linear-gradient(180deg, rgba(30, 28, 36, .94), rgba(14, 13, 18, .9));
+  --lg-prominent-text: #f7f5fa;
+}
+
+/* běžné skleněné tlačítko */
+.button-secondary, .chip, .activity__toggle, .morning__chip, .quick__add, .toast button, .text-button.glass {
+  position: relative; isolation: isolate;
+  border: 1px solid var(--lg-edge);
+  background: var(--lg-fill);
+  -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur);
+  box-shadow: var(--lg-rim), var(--lg-drop);
+}
+.button-secondary::before, .chip::before, .activity__toggle::before, .morning__chip::before, .quick__add::before, .toast button::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: var(--lg-sheen);
+}
+/* zapnuté / vybrané = sytější sklo */
+.activity__toggle.is-on, .morning__chip--quiet { border-color: var(--lg-edge); background: var(--lg-fill-strong); }
+
+/* výrazné skleněné tlačítko (Spočítat, Zapsat, Uložit) a vybraná předvolba */
+.button-primary, .chip.is-active {
+  position: relative; isolation: isolate;
+  border: 1px solid rgba(255, 255, 255, .5);
+  background: var(--lg-prominent);
+  color: var(--lg-prominent-text);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -2px 6px rgba(0, 0, 0, .08), 0 12px 30px -12px rgba(0, 0, 0, .55);
+}
+:root.light .button-primary, :root.light .chip.is-active { border-color: rgba(0, 0, 0, .6); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 12px 30px -14px rgba(23, 21, 28, .45); }
+
+/* tlačítka se při stisku „vymáčknou“ jako sklo v iOS */
+.button-primary:active, .button-secondary:active, .chip:active, .activity__toggle:active, .morning__chip:active, .quick__add:active { transform: scale(.95); }
+
+/* okna (přidat jídlo, detail jídla, cíle, váha…) – plovoucí tekuté sklo */
+.sheet {
+  border: 1px solid var(--lg-edge);
+  background: var(--lg-fill);
+  -webkit-backdrop-filter: var(--lg-blur-sheet); backdrop-filter: var(--lg-blur-sheet);
+  box-shadow: var(--lg-rim), var(--shadow-sheet);
+  border-radius: 38px;
+}
+.sheet::before { background: var(--lg-sheen); }
+/* lehčí ztmavení za oknem, ať je přes sklo vidět, co je pod ním */
+.sheet-scrim { background: rgba(6, 5, 9, .22); }
+:root.light .sheet-scrim { background: rgba(23, 21, 28, .1); }
+/* pole uvnitř skla taky průsvitná */
+.sheet .composer-text textarea, .sheet .field-row label, .sheet .big-input { background: rgba(255, 255, 255, .06); border-color: var(--lg-edge); }
+:root.light .sheet .composer-text textarea, :root.light .sheet .field-row label, :root.light .sheet .big-input { background: rgba(255, 255, 255, .5); }
+
+/* oznámení (Zapsáno / Vrátit, nová verze) */
+.toast {
+  position: relative; isolation: isolate;
+  border: 1px solid var(--lg-edge);
+  background: var(--lg-fill-strong);
+  -webkit-backdrop-filter: var(--lg-blur-sheet); backdrop-filter: var(--lg-blur-sheet);
+  box-shadow: var(--lg-rim), 0 16px 40px -14px rgba(0, 0, 0, .55);
+}
+.toast::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: var(--lg-sheen); }
+
+/* přepínač Text / Foto / Uložená: skleněná drážka, vybraná část jako výrazné sklo */
+.segmented { border: 1px solid var(--lg-edge); background: var(--lg-fill); -webkit-backdrop-filter: var(--lg-blur); backdrop-filter: var(--lg-blur); box-shadow: var(--lg-rim); }
+.segmented .seg-pill { background: var(--lg-prominent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 6px 16px -8px rgba(0, 0, 0, .5); }
+.segmented button[aria-selected="true"] { color: var(--lg-prominent-text); }

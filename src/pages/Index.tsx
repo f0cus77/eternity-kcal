@@ -287,13 +287,10 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
           </div>
         </section>
 
-        {/* v iOS appce je nahrazuje nativní skleněná lišta vedle maskota */}
-        {!isNative() && (
-          <nav className="destinations" aria-label="Další">
-            <button type="button" className="button-secondary" onClick={() => onOpenWeek()}>Týden</button>
-            <button type="button" className="button-secondary" onClick={onOpenFoods}>Moje jídla</button>
-          </nav>
-        )}
+        <nav className="destinations" aria-label="Další">
+          <button type="button" className="button-secondary" onClick={() => onOpenWeek()}>Týden</button>
+          <button type="button" className="button-secondary" onClick={onOpenFoods}>Moje jídla</button>
+        </nav>
         <button type="button" className="goal-link" onClick={openGoals}>
           <SlidersHorizontal size={15} aria-hidden="true" />
           Denní cíl {formatNumber(settings.goals.kcal, 0)} kcal
