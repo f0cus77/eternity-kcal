@@ -1,0 +1,43 @@
+# Sestaví nepodepsané Eternity.ipa na Macu v GitHub Actions. Podepíše a do iPhonu ho nahraje Sideloadly (Windows).
+name: iOS build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ios/**', 'capacitor.config.ts', 'package.json', '.github/workflows/ios.yml']
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Nejnovější Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "Používám $XC"; sudo xcode-select -s "$XC"; xcodebuild -version
+      - name: Web a Capacitor
+        run: |
+          npm ci
+          npm run build
+          npx cap sync ios
+      - name: Archiv bez podpisu
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath build/Eternity.xcarchive archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -40
+      - name: Zabalit .ipa
+        run: |
+          mkdir -p build/Payload
+          cp -R build/Eternity.xcarchive/Products/Applications/App.app build/Payload/
+          cd build && zip -qr Eternity.ipa Payload && ls -lh Eternity.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eternity.ipa
+          path: build/Eternity.ipa
+          retention-days: 30
