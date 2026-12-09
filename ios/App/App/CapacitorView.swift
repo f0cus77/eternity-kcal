@@ -775,11 +775,12 @@ struct GlassItemView: View {
             }
             .padding(.horizontal, 12)
         default:
-            HStack(spacing: 7) {
-                if let icon = item.icon { Image(systemName: icon).font(.system(size: 14, weight: .semibold)) }
-                Text(item.label ?? "").font(.system(size: 15, weight: .semibold)).lineLimit(1)
+            HStack(spacing: 6) {
+                if let icon = item.icon { Image(systemName: icon).font(.system(size: 13, weight: .semibold)) }
+                Text(item.label ?? "").font(.system(size: 14, weight: .semibold)).lineLimit(1)
             }
-            .padding(.horizontal, 14)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 10)
         }
     }
 
