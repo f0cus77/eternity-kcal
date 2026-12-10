@@ -2893,10 +2893,10 @@ final class MascotDock: NSObject {
             .concatenating(CGAffineTransform(translationX: 0, y: q.ty * bodyHeight))
         let e = strain
         let strainT = CGAffineTransform(a: 1 + e.xx, b: e.xy, c: e.xy, d: 1 + e.yy, tx: 0, ty: 0)
-        let k = scale * appear
-        let outer = CGAffineTransform(scaleX: k, y: k).concatenating(CGAffineTransform(rotationAngle: tilt * .pi / 180))
+        let size = scale * appear
+        let outer = CGAffineTransform(scaleX: size, y: size).concatenating(CGAffineTransform(rotationAngle: tilt * .pi / 180))
         f.shape = squashT.concatenating(strainT).concatenating(outer)
-        f.haloScale = Double(k)
+        f.haloScale = Double(size)
         model.frame = f
     }
 }
