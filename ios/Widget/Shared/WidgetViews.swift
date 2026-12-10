@@ -25,12 +25,32 @@ struct TodaySnapshot: Codable {
 }
 
 extension View {
-    /// Čiré Liquid Glass (iOS 26+) – ve widgetu i v náhledu; starší iOS dostane jemnou výplň s hranou.
-    @ViewBuilder func clearGlass<S: InsettableShape>(_ shape: S) -> some View {
-        if #available(iOS 26.0, *) {
-            self.glassEffect(.clear, in: shape)
+    /// Čiré Liquid Glass (iOS 26+) na tmavém pozadí widgetu. V Čirém/tónovaném vzhledu plochy je pozadí
+    /// samo systémové sklo a sklo ve skle by zčernalo – tam jen jemná bílá plocha, ať sklo prosvítá.
+    func clearGlass<S: InsettableShape>(_ shape: S) -> some View { modifier(ClearGlass(shape: shape)) }
+}
+
+/// Jen náhledová appka: napodobí Čirý vzhled plochy (skutečný režim nastavuje iOS).
+struct ForceAccentedKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var forceAccented: Bool {
+        get { self[ForceAccentedKey.self] }
+        set { self[ForceAccentedKey.self] = newValue }
+    }
+}
+
+struct ClearGlass<S: InsettableShape>: ViewModifier {
+    let shape: S
+    @Environment(\.widgetRenderingMode) private var mode
+    @Environment(\.forceAccented) private var forceAccented
+
+    func body(content: Content) -> some View {
+        if mode == .accented || forceAccented {
+            content.background(Color.white.opacity(0.14), in: shape).overlay { shape.strokeBorder(Color.white.opacity(0.22)) }
+        } else if #available(iOS 26.0, *) {
+            content.glassEffect(.clear, in: shape)
         } else {
-            self.background(WTheme.tile, in: shape).overlay { shape.strokeBorder(Color.white.opacity(0.08)) }
+            content.background(WTheme.tile, in: shape).overlay { shape.strokeBorder(Color.white.opacity(0.08)) }
         }
     }
 }

@@ -69,10 +69,18 @@ struct Gallery: View {
 
     private func glassTile<Content: View>(small: Bool, @ViewBuilder _ content: () -> Content) -> some View {
         content()
+            .environment(\.forceAccented, true)
             .foregroundStyle(.white)
             .padding(16)
             .frame(width: small ? 170 : 356, height: 170)
-            .clearGlass(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .background {
+                // systémové čiré sklo pozadí widgetu (na ploše ho kreslí iOS)
+                if #available(iOS 26.0, *) {
+                    Color.clear.glassEffect(.clear, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                } else {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.ultraThinMaterial)
+                }
+            }
     }
 
     private func tile<Content: View>(small: Bool, @ViewBuilder _ content: () -> Content) -> some View {

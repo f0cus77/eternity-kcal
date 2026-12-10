@@ -67,21 +67,20 @@ jobs:
           APP=$(find build/sim -path "*Debug-iphonesimulator/App.app" -maxdepth 5 | head -1)
           xcrun simctl install "$DEV" "$APP"
           mkdir -p shots
-          for k in home newFood compose composeResult meal grams goals; do
-            xcrun simctl launch --terminate-running-process "$DEV" app.eternity.kcal -nativeDemo $k
-            sleep 16
-            xcrun simctl io "$DEV" screenshot "shots/$k.png"
-          done
           # widgety: náhledová appka se stejnými SwiftUI views jako widget
           xcodebuild -project ios/Widget/EternityWidget.xcodeproj -target WidgetPreview -configuration Debug             -sdk iphonesimulator SYMROOT="$PWD/build/wsim" CODE_SIGNING_ALLOWED=NO build | tail -2
           xcrun simctl install "$DEV" build/wsim/Debug-iphonesimulator/WidgetPreview.app
-          xcrun simctl terminate "$DEV" app.eternity.kcal || true
           xcrun simctl launch "$DEV" app.eternity.widgetpreview
           sleep 6
           xcrun simctl io "$DEV" screenshot shots/widgets.png
           xcrun simctl launch --terminate-running-process "$DEV" app.eternity.widgetpreview -glass
           sleep 6
           xcrun simctl io "$DEV" screenshot shots/widgets-glass.png
+          for k in home newFood compose composeResult meal grams goals; do
+            xcrun simctl launch --terminate-running-process "$DEV" app.eternity.kcal -nativeDemo $k
+            sleep 16
+            xcrun simctl io "$DEV" screenshot "shots/$k.png"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
