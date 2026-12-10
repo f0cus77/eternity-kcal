@@ -91,7 +91,7 @@ export default function CustomFoodsPage({ open, onExited, customFoods, addCustom
       <div className="page__inner">
         <header className="page-header">
           <button type="button" className="icon-button" onClick={onClose} aria-label="Zpět"><ArrowLeft size={19} /></button>
-          <h1><span className="gt">Moje jídla</span></h1>
+          <h1>Moje jídla</h1>
           <button type="button" className="icon-button" onClick={openNewFood} aria-label="Nové jídlo"><Plus size={20} /></button>
         </header>
 

@@ -112,7 +112,7 @@ export default function Week({ open, focus, onExited, meals, onClose, onOpenMeal
       <div className="page__inner">
         <header className="page-header">
           <button type="button" className="icon-button" onClick={onClose} aria-label="Zpět"><ArrowLeft size={19} /></button>
-          <h1><span className="gt">Týden</span></h1>
+          <h1>Týden</h1>
           <button type="button" className="icon-button" onClick={openGoals} aria-label="Upravit cíle"><Pencil size={17} /></button>
         </header>
 

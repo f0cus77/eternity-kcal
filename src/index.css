@@ -68,12 +68,13 @@
 
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html { min-height: 100%; background: var(--bg); -webkit-text-size-adjust: 100%; }
+
   html.is-locked, html.is-locked body { overflow: hidden; }
   html, body { overflow-x: clip; }
   body {
     margin: 0;
     min-height: 100dvh;
-    background: var(--bg);
+    background: transparent; /* barvu dává html, mezi nimi leží topografie (body::before) */
     color: var(--text);
     font-family: var(--font-text);
     font-size: 15px;
@@ -89,9 +90,8 @@
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.2px);
-    background-size: 22px 22px;
-    mask-image: linear-gradient(to bottom, #000, rgba(0, 0, 0, .35) 80%, transparent);
+    /* jemné vrstevnice vpravo nahoře (topografie) místo tečkové mřížky */
+    background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20390%20844%22%3E%3Cellipse%20cx%3D%22330%22%20cy%3D%22250%22%20rx%3D%2250.0%22%20ry%3D%2240%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-opacity%3D%220.050%22%20stroke-width%3D%221.2%22%20transform%3D%22rotate%28-14%20330%20250%29%22/%3E%3Cellipse%20cx%3D%22336%22%20cy%3D%22247%22%20rx%3D%2292.5%22%20ry%3D%2274%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-opacity%3D%220.048%22%20stroke-width%3D%221.2%22%20transform%3D%22rotate%28-13%20330%20250%29%22/%3E%3Cellipse%20cx%3D%22342%22%20cy%3D%22244%22%20rx%3D%22135.0%22%20ry%3D%22108%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-opacity%3D%220.046%22%20stroke-width%3D%221.2%22%20transform%3D%22rotate%28-12%20330%20250%29%22/%3E%3Cellipse%20cx%3D%22348%22%20cy%3D%22241%22%20rx%3D%22177.5%22%20ry%3D%22142%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-opacity%3D%220.044%22%20stroke-width%3D%221.2%22%20transform%3D%22rotate%28-11%20330%20250%29%22/%3E%3Cellipse%20cx%3D%22354%22%20cy%3D%22238%22%20rx%3D%22220.0%22%20ry%3D%22176%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-opacity%3D%220.042%22%20stroke-width%3D%221.2%22%20transform%3D%22rotate%28-10%20330%20250%29%22/%3E%3Cellipse%20cx%3D%22360%22%20cy%3D%22235%22%20rx%3D%22262.5%22%20ry%3D%22210%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-opacity%3D%220.040%22%20stroke-width%3D%221.2%22%20transform%3D%22rotate%28-9%20330%20250%29%22/%3E%3Cellipse%20cx%3D%22366%22%20cy%3D%22232%22%20rx%3D%22305.0%22%20ry%3D%22244%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-opacity%3D%220.038%22%20stroke-width%3D%221.2%22%20transform%3D%22rotate%28-8%20330%20250%29%22/%3E%3Cellipse%20cx%3D%22372%22%20cy%3D%22229%22%20rx%3D%22347.5%22%20ry%3D%22278%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-opacity%3D%220.036%22%20stroke-width%3D%221.2%22%20transform%3D%22rotate%28-7%20330%20250%29%22/%3E%3Cellipse%20cx%3D%22378%22%20cy%3D%22226%22%20rx%3D%22390.0%22%20ry%3D%22312%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-opacity%3D%220.034%22%20stroke-width%3D%221.2%22%20transform%3D%22rotate%28-6%20330%20250%29%22/%3E%3Cellipse%20cx%3D%22384%22%20cy%3D%22223%22%20rx%3D%22432.5%22%20ry%3D%22346%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-opacity%3D%220.032%22%20stroke-width%3D%221.2%22%20transform%3D%22rotate%28-5%20330%20250%29%22/%3E%3Cellipse%20cx%3D%22390%22%20cy%3D%22220%22%20rx%3D%22475.0%22%20ry%3D%22380%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-opacity%3D%220.030%22%20stroke-width%3D%221.2%22%20transform%3D%22rotate%28-4%20330%20250%29%22/%3E%3Cellipse%20cx%3D%22396%22%20cy%3D%22217%22%20rx%3D%22517.5%22%20ry%3D%22414%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-opacity%3D%220.028%22%20stroke-width%3D%221.2%22%20transform%3D%22rotate%28-3%20330%20250%29%22/%3E%3Cellipse%20cx%3D%22402%22%20cy%3D%22214%22%20rx%3D%22560.0%22%20ry%3D%22448%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-opacity%3D%220.026%22%20stroke-width%3D%221.2%22%20transform%3D%22rotate%28-2%20330%20250%29%22/%3E%3Cellipse%20cx%3D%22408%22%20cy%3D%22211%22%20rx%3D%22602.5%22%20ry%3D%22482%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-opacity%3D%220.024%22%20stroke-width%3D%221.2%22%20transform%3D%22rotate%28-1%20330%20250%29%22/%3E%3Cellipse%20cx%3D%22414%22%20cy%3D%22208%22%20rx%3D%22645.0%22%20ry%3D%22516%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-opacity%3D%220.022%22%20stroke-width%3D%221.2%22%20transform%3D%22rotate%280%20330%20250%29%22/%3E%3Cellipse%20cx%3D%22420%22%20cy%3D%22205%22%20rx%3D%22687.5%22%20ry%3D%22550%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-opacity%3D%220.020%22%20stroke-width%3D%221.2%22%20transform%3D%22rotate%281%20330%20250%29%22/%3E%3C/svg%3E") no-repeat top right / min(100%, 560px) auto;
   }
   button, input, textarea, select { font: inherit; color: inherit; }
   button { cursor: pointer; }

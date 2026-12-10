@@ -250,9 +250,18 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
           </div>
         </section>
 
+        <section className="zone" aria-labelledby="today-title">
+          <h2 className="zone-title" id="today-title">Dnes {dayMeals.length > 0 && <small>{dayMeals.length}</small>}</h2>
+          <div className="rows">
+            {dayMeals.length
+              ? dayMeals.map((meal) => <MealCard key={meal.id} meal={meal} onClick={() => onOpenMeal(meal)} />)
+              : <p className="quiet">Zatím nic zapsaného.</p>}
+          </div>
+        </section>
+
         {quick.length > 0 && (
           <section className="zone" aria-labelledby="quick-title">
-            <h2 className="zone-title gt" id="quick-title">Rychle zapsat</h2>
+            <h2 className="zone-title" id="quick-title">Rychle zapsat</h2>
             <div className="rows">
               {quick.map((source) => {
                 const isOpen = openQuick === source.key;
@@ -283,15 +292,6 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
             </div>
           </section>
         )}
-
-        <section className="zone" aria-labelledby="today-title">
-          <h2 className="zone-title gt" id="today-title">Dnes {dayMeals.length > 0 && <small>{dayMeals.length}</small>}</h2>
-          <div className="rows">
-            {dayMeals.length
-              ? dayMeals.map((meal) => <MealCard key={meal.id} meal={meal} onClick={() => onOpenMeal(meal)} />)
-              : <p className="quiet">Zatím nic zapsaného.</p>}
-          </div>
-        </section>
 
         <nav className="destinations" aria-label="Další">
           <button type="button" className="button-secondary" onClick={() => onOpenWeek()}><CalendarDays size={18} aria-hidden />Týden</button>
