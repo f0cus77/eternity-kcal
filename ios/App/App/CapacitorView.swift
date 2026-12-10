@@ -2166,7 +2166,7 @@ struct MascotBodyArt: View {
     let frame: MascotFrame
     /// šířka maskota (výška = šířka · 196/210 jako na webu)
     let size: CGFloat
-    var glass = true
+    var glass = false
 
     var body: some View {
         let h = size * 196 / 210
