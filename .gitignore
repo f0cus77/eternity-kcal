@@ -10,3 +10,6 @@ ios/App/App/capacitor.config.json
 ios/App/App/config.xml
 build
 .env*
+ios/Widget/*.xcodeproj/
+ios/Widget/Extension/Info.plist
+ios/Widget/Preview/Info.plist

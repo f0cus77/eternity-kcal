@@ -31,10 +31,25 @@ jobs:
             -sdk iphoneos -destination 'generic/platform=iOS' \
             -archivePath build/Eternity.xcarchive archive \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -40
-      - name: Zabalit .ipa
+      - name: Widgety (samostatný projekt, XcodeGen)
+        run: |
+          brew install xcodegen >/dev/null
+          (cd ios/Widget && xcodegen generate)
+          set -o pipefail
+          xcodebuild -project ios/Widget/EternityWidget.xcodeproj -target EternityWidget -configuration Release             -sdk iphoneos SYMROOT="$PWD/build/widget" CODE_SIGNING_ALLOWED=NO build | grep -E "error:|BUILD" || true
+          test -d build/widget/Release-iphoneos/EternityWidget.appex
+      - name: Zabalit .ipa (widget do PlugIns, ad-hoc podpis s App Group pro Sideloadly)
         run: |
           mkdir -p build/Payload
           cp -R build/Eternity.xcarchive/Products/Applications/App.app build/Payload/
+          APP=build/Payload/App.app
+          mkdir -p "$APP/PlugIns"
+          cp -R build/widget/Release-iphoneos/EternityWidget.appex "$APP/PlugIns/"
+          # Sideloadly čte oprávnění z podpisu: bez nich by App Group (sdílená data pro widget) nevyžádal
+          codesign -f -s - --entitlements ios/Widget/Extension/EternityWidget.entitlements "$APP/PlugIns/EternityWidget.appex"
+          if [ -d "$APP/Frameworks" ]; then for f in "$APP"/Frameworks/*; do codesign -f -s - "$f"; done; fi
+          codesign -f -s - --entitlements ios/App/Eternity.entitlements "$APP"
+          codesign -d --entitlements - "$APP" 2>/dev/null | grep -A2 application-groups || true
           cd build && zip -qr Eternity.ipa Payload && ls -lh Eternity.ipa
       - name: Screenshoty nativních panelů ze simulátoru
         continue-on-error: true
@@ -52,11 +67,17 @@ jobs:
           APP=$(find build/sim -path "*Debug-iphonesimulator/App.app" -maxdepth 5 | head -1)
           xcrun simctl install "$DEV" "$APP"
           mkdir -p shots
-          for k in home underMascot compose composeResult meal grams goals; do
+          for k in home newFood compose composeResult meal grams goals; do
             xcrun simctl launch --terminate-running-process "$DEV" app.eternity.kcal -nativeDemo $k
             sleep 16
             xcrun simctl io "$DEV" screenshot "shots/$k.png"
           done
+          # widgety: náhledová appka se stejnými SwiftUI views jako widget
+          xcodebuild -project ios/Widget/EternityWidget.xcodeproj -target WidgetPreview -configuration Debug             -sdk iphonesimulator SYMROOT="$PWD/build/wsim" CODE_SIGNING_ALLOWED=NO build | tail -2
+          xcrun simctl install "$DEV" build/wsim/Debug-iphonesimulator/WidgetPreview.app
+          xcrun simctl launch "$DEV" app.eternity.widgetpreview
+          sleep 6
+          xcrun simctl io "$DEV" screenshot shots/widgets.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:

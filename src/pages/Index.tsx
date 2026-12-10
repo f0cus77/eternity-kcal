@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Check, ChevronRight, Footprints, Plus, SlidersHorizontal } from "lucide-react";
+import { CalendarDays, Check, ChevronRight, Footprints, Plus, SlidersHorizontal, UtensilsCrossed } from "lucide-react";
 
 import GlassSlider from "@/components/GlassSlider";
 import GoalsSheet from "@/components/GoalsSheet";
@@ -11,7 +11,7 @@ import MealCard from "@/components/MealCard";
 import RollingNumber from "@/components/RollingNumber";
 import UndoToast, { type Notice } from "@/components/UndoToast";
 import WeightSheet from "@/components/WeightSheet";
-import { haptic, isNative, nativeGoals, nativeGrams, nativeSteps, nativeWeight } from "@/lib/native";
+import { haptic, isNative, nativeGoals, nativeGrams, nativeSteps, nativeWeight, syncNativeToday } from "@/lib/native";
 import { MiniStrip } from "@/components/WeekStrip";
 import type { Theme } from "@/hooks/useTheme";
 import { useUserSettings } from "@/hooks/useUserSettings";
@@ -85,6 +85,11 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
   // dnešní cíl = běžný den + trénink a kroky, pokud jsou dnes odškrtnuté
   const kcalGoal = settings.goals.kcal + activityBonus(todayActivity, weight);
   const kcalLeft = Math.round(kcalGoal - totals.kcal);
+  // iOS: dnešek pro widget na ploše a připomínky „zapiš jídlo“
+  const lastMealAt = dayMeals[0]?.timestamp;
+  useEffect(() => {
+    syncNativeToday({ date: todayKey, kcal: Math.round(totals.kcal), kcalGoal: Math.round(kcalGoal), protein: Math.round(totals.protein * 10) / 10, proteinGoal: goalProtein, lastMealAt });
+  }, [todayKey, totals.kcal, totals.protein, kcalGoal, goalProtein, lastMealAt]);
 
   const mood: MascotState = proteinDone ? "success" : dayMeals.length ? "progress" : "calm";
 
@@ -289,8 +294,8 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
         </section>
 
         <nav className="destinations" aria-label="Další">
-          <button type="button" className="button-secondary" data-glass="week" data-glass-kind="pill" data-glass-icon="calendar" data-glass-label="Týden" onClick={() => onOpenWeek()}>Týden</button>
-          <button type="button" className="button-secondary" data-glass="foods" data-glass-kind="pill" data-glass-icon="fork.knife" data-glass-label="Moje jídla" onClick={onOpenFoods}>Moje jídla</button>
+          <button type="button" className="button-secondary" onClick={() => onOpenWeek()}><CalendarDays size={18} aria-hidden />Týden</button>
+          <button type="button" className="button-secondary" onClick={onOpenFoods}><UtensilsCrossed size={18} aria-hidden />Moje jídla</button>
         </nav>
         <button type="button" className="goal-link" onClick={openGoals}>
           <SlidersHorizontal size={15} aria-hidden="true" />

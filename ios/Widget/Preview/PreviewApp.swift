@@ -1,0 +1,51 @@
+import SwiftUI
+
+// Jen pro screenshoty ze simulátoru: widgety v reálných velikostech (iPhone 16/17 Pro) a ve všech stavech.
+@main
+struct PreviewApp: App {
+    var body: some Scene {
+        WindowGroup { Gallery().preferredColorScheme(.dark) }
+    }
+}
+
+struct Gallery: View {
+    private let typical = TodaySnapshot(date: Self.today, kcal: 1240, kcalGoal: 2250, protein: 86, proteinGoal: 140, updated: 0)
+    private let over = TodaySnapshot(date: Self.today, kcal: 2410, kcalGoal: 2250, protein: 152, proteinGoal: 140, updated: 0)
+    private let yesterday = TodaySnapshot(date: "2000-01-01", kcal: 1900, kcalGoal: 2250, protein: 120, proteinGoal: 140, updated: 0)
+
+    static var today: String {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: Date())
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 16) {
+                    tile(small: true) { ProgressSmallView(snap: typical) }
+                    tile(small: true) { QuickSmallView() }
+                }
+                tile(small: false) { ProgressMediumView(snap: typical) }
+                tile(small: false) { QuickMediumView() }
+                HStack(spacing: 16) {
+                    tile(small: true) { ProgressSmallView(snap: over) }
+                    tile(small: true) { ProgressSmallView(snap: yesterday) }
+                }
+                HStack(spacing: 16) {
+                    tile(small: true) { ProgressSmallView(snap: nil) }
+                    Spacer()
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 60)
+        }
+        .background(LinearGradient(colors: [Color(red: 0.25, green: 0.22, blue: 0.32), Color(red: 0.10, green: 0.12, blue: 0.2)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+    }
+
+    private func tile<Content: View>(small: Bool, @ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .foregroundStyle(.white)
+            .padding(16)
+            .frame(width: small ? 170 : 356, height: 170)
+            .background(WTheme.bg, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+}

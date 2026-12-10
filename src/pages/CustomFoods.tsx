@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { ArrowLeft, Plus, Search, Trash2 } from "lucide-react";
 
 import GramPicker, { amountLabel } from "@/components/GramPicker";
-import { isNative, nativeGrams } from "@/lib/native";
+import { isNative, nativeGrams, nativeNewFood } from "@/lib/native";
 import Page from "@/components/Page";
 import Sheet from "@/components/Sheet";
 import { dateKey, formatNumber } from "@/lib/format";
@@ -55,6 +55,23 @@ export default function CustomFoodsPage({ open, onExited, customFoods, addCustom
     setConfirmDelete(null);
   };
 
+  // iOS: nativní okno (Liquid Glass), ukládá se stejně jako webový formulář
+  const openNewFood = async () => {
+    if (!isNative()) return setDraft({ ...EMPTY_DRAFT });
+    const food = await nativeNewFood();
+    if (food === "unsupported") return setDraft({ ...EMPTY_DRAFT });
+    if (!food) return;
+    const isServing = food.unit === "serving";
+    addCustomFood({
+      id: generateId(),
+      name: food.name,
+      unit: food.unit,
+      servingGrams: isServing ? food.servingGrams || undefined : 100,
+      maxServings: isServing ? 4 : undefined,
+      macrosPerServing: { protein: food.protein, kcal: Math.round(food.kcal), carbs: food.carbs, fat: food.fat, fibre: 0, sugar: 0 },
+    });
+  };
+
   const saveDraft = () => {
     if (!draft || !draft.name.trim()) return;
     const isServing = draft.unit === "serving";
@@ -75,7 +92,7 @@ export default function CustomFoodsPage({ open, onExited, customFoods, addCustom
         <header className="page-header">
           <button type="button" className="icon-button" onClick={onClose} aria-label="Zpět"><ArrowLeft size={19} /></button>
           <h1><span className="gt">Moje jídla</span></h1>
-          <button type="button" className="icon-button" onClick={() => setDraft({ ...EMPTY_DRAFT })} aria-label="Nové jídlo"><Plus size={20} /></button>
+          <button type="button" className="icon-button" onClick={openNewFood} aria-label="Nové jídlo"><Plus size={20} /></button>
         </header>
 
         {customFoods.length > 5 && (

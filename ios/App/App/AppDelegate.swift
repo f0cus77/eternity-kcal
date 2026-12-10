@@ -1,8 +1,11 @@
 import UIKit
 import Capacitor
+import UserNotifications
 
 class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        // klepnutí na připomínku „zapiš jídlo“ → otevře zápis
+        UNUserNotificationCenter.current().delegate = NotificationRouter.shared
         return true
     }
 

@@ -5,7 +5,7 @@ import AddFoodModal from "@/components/AddFoodModal";
 import { MascotIntro } from "@/components/Mascot";
 import MealDetailModal from "@/components/MealDetailModal";
 import UpdatePrompt from "@/components/UpdatePrompt";
-import { isNative, nativeCompose, nativeMealDetail, setGlassVisible, startNativeAnalysis, startNativeGlass } from "@/lib/native";
+import { isNative, nativeCompose, nativeMealDetail, onQuickLog, setGlassVisible, startNativeAnalysis, startNativeGlass } from "@/lib/native";
 import { mealName } from "@/components/MealCard";
 import { useTheme } from "@/hooks/useTheme";
 import { dateKey } from "@/lib/format";
@@ -76,6 +76,12 @@ export default function App() {
   const glassHidden = intro || composerShown || overlay !== null || selectedMeal !== null;
   useEffect(() => startNativeGlass(), []);
   useEffect(() => startNativeAnalysis(), []);
+  // widget Rychle zapsat / připomínka: rovnou nativní zápis (text, foťák na jídlo, foťák na etiketu)
+  useEffect(() => onQuickLog((mode) => {
+    setOverlay(null);
+    setSelectedMeal(null);
+    nativeCompose(useNutritionStore.getState().customFoods, saveMeal, mode);
+  }), [saveMeal]);
   const openMeal = (meal: MealEntry) => {
     if (!isNative()) return setSelectedMeal(meal);
     nativeMealDetail(meal, { update: addMeal, remove: removeMeal, saveFood: addCustomFood, copy: copyToToday }, mealName(meal));

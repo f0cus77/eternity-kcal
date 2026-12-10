@@ -19,6 +19,8 @@ interface EternityNativePlugin {
   setBar(options: { visible: boolean; dark: boolean }): Promise<void>;
   addListener(event: "barTap", handler: (data: { id: "week" | "foods" }) => void): Promise<PluginListenerHandle>;
   addListener(event: "glassTap", handler: (data: { id: string }) => void): Promise<PluginListenerHandle>;
+  addListener(event: "quickLog", handler: (data: { mode: QuickLogMode }) => void): Promise<PluginListenerHandle>;
+  syncToday(options: TodaySync): Promise<{ shared?: boolean }>;
   setGlass(options: { items: GlassItem[]; visible: boolean; dark: boolean; dock?: Rect }): Promise<void>;
 }
 
@@ -272,10 +274,10 @@ type ComposeResult = SheetResult & {
 };
 
 /** Zapsat jídlo – nativní okno. Vrací uložené jídlo, nebo null. */
-export async function nativeCompose(customFoods: CustomFood[], onSave: (meal: MealEntry) => void | Promise<void>): Promise<MealEntry | null> {
+export async function nativeCompose(customFoods: CustomFood[], onSave: (meal: MealEntry) => void | Promise<void>, start?: QuickLogMode): Promise<MealEntry | null> {
   warmUpAnalysis();
   const saved = customFoods.map(sourceFromFood);
-  const result = (await present("compose", { saved: saved.map((s) => lineSpec(s, s.defaultAmount)) })) as ComposeResult | null;
+  const result = (await present("compose", { saved: saved.map((s) => lineSpec(s, s.defaultAmount)), ...(start ? { start } : {}) })) as ComposeResult | null;
   if (!result) return null;
   const today = dateKey(new Date());
   let items: FoodItem[] = [];
@@ -330,4 +332,47 @@ export async function nativeMealDetail(meal: MealEntry, handlers: {
       break;
     }
   }
+}
+
+// ── Widgety, rychlý zápis a připomínky ──
+// Web po každé změně dneška pošle součty do nativu: ten je zapíše pro widget (App Group) a přeplánuje
+// připomínky „zapiš jídlo“ (termín se přeskočí, když jídlo přibylo krátce před ním).
+
+export type QuickLogMode = "text" | "photo" | "label";
+
+export interface TodaySync {
+  date: string;
+  kcal: number;
+  kcalGoal: number;
+  protein: number;
+  proteinGoal: number;
+  lastMealAt?: number;
+  reminders?: boolean;
+}
+
+let lastToday = "";
+export function syncNativeToday(data: TodaySync) {
+  if (!isNative()) return;
+  const json = JSON.stringify(data);
+  if (json === lastToday) return;
+  lastToday = json;
+  Native.syncToday(data).catch(() => undefined);
+}
+
+/** Klepnutí na widget Rychle zapsat nebo na připomínku → handler otevře zápis jídla v daném režimu. */
+export function onQuickLog(handler: (mode: QuickLogMode) => void): () => void {
+  if (!isNative()) return () => undefined;
+  const handle = Native.addListener("quickLog", ({ mode }) => handler(mode));
+  return () => { handle.then((h) => h.remove()).catch(() => undefined); };
+}
+
+/** Nové vlastní jídlo – nativní okno. Vrací hodnoty z formuláře, ukládá volající. */
+export async function nativeNewFood(): Promise<{ name: string; unit: "grams" | "serving"; servingGrams: number; protein: number; kcal: number; carbs: number; fat: number } | null | "unsupported"> {
+  let result: Record<string, unknown>;
+  try { result = (await Native.present({ kind: "newFood", dark: dark() })) as Record<string, unknown>; } catch { return "unsupported"; }
+  // starší nainstalovaná verze appky okno nezná → volající ukáže webový formulář
+  if (typeof result.error === "string" && result.error.startsWith("Neznámý panel")) return "unsupported";
+  if (result.cancelled || typeof result.name !== "string" || !result.name.trim()) return null;
+  const n = (key: string) => (typeof result[key] === "number" ? (result[key] as number) : 0);
+  return { name: result.name.trim(), unit: result.unit === "serving" ? "serving" : "grams", servingGrams: n("servingGrams"), protein: n("protein"), kcal: n("kcal"), carbs: n("carbs"), fat: n("fat") };
 }

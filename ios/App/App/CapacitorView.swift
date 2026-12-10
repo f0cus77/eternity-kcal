@@ -3,6 +3,8 @@ import UIKit
 import Capacitor
 import WebKit
 import PhotosUI
+import WidgetKit
+import UserNotifications
 
 // Eternity – nativní vrstva nad webem (hybrid).
 // Web zůstává celý (maskot, výpočty, ukládání). Swift přidává jen skutečné iOS 26 prvky:
@@ -33,9 +35,7 @@ final class EternityBridgeViewController: CAPBridgeViewController {
             let kind = args[index + 1]
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
                 guard let self else { return }
-                if kind == "underMascot" {
-                    self.native.glassLayer.alignForDemo()
-                } else if kind != "home" {
+                if kind != "home" {
                     let shown = kind == "composeResult" ? "compose" : kind
                     self.native.show(kind: shown, params: EternityNativePlugin.demoParams(kind), dark: true, from: self) { _ in }
                 }
@@ -63,8 +63,40 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "haptic", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setBar", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setGlass", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "analysisResult", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "analysisResult", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncToday", returnType: CAPPluginReturnPromise)
     ]
+
+    override public func load() {
+        // klepnutí na widget Rychle zapsat nebo na připomínku → web otevře okno Zapsat jídlo
+        NotificationCenter.default.addObserver(forName: QuickLog.notification, object: nil, queue: .main) { [weak self] _ in
+            self?.flushQuickLog()
+        }
+        flushQuickLog()
+    }
+
+    private func flushQuickLog() {
+        guard let mode = QuickLog.take() else { return }
+        notifyListeners("quickLog", data: ["mode": mode], retainUntilConsumed: true)
+    }
+
+    /// Web po každé změně pošle dnešní součty: zapíšou se pro widget a přeplánují se připomínky.
+    @objc func syncToday(_ call: CAPPluginCall) {
+        let params = Self.params(of: call)
+        let snapshot = TodaySnapshot(
+            date: params["date"] as? String ?? "",
+            kcal: P.num(params, "kcal") ?? 0, kcalGoal: P.num(params, "kcalGoal") ?? 0,
+            protein: P.num(params, "protein") ?? 0, proteinGoal: P.num(params, "proteinGoal") ?? 0,
+            updated: Date().timeIntervalSince1970)
+        let lastMeal = P.num(params, "lastMealAt").map { Date(timeIntervalSince1970: $0 / 1000) }
+        let remind = (params["reminders"] as? Bool) ?? true
+        DispatchQueue.main.async {
+            let shared = SharedStore.save(snapshot)
+            WidgetCenter.shared.reloadAllTimelines()
+            Reminders.reschedule(lastMeal: lastMeal, enabled: remind)
+            call.resolve(["shared": shared])
+        }
+    }
 
     // AI analýzu dělá web (stejné /api/analyze jako dosud); nativní okno na odpověď čeká tady
     private var pendingAnalyses: [String: CheckedContinuation<[String: Any], Never>] = [:]
@@ -205,8 +237,12 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
                 gramsPerUnit: P.num(params, "gramsPerUnit"),
                 actionLabel: params["actionLabel"] as? String,
                 finish: finish))
+        case "newFood":
+            root = AnyView(NewFoodPanel(finish: finish))
+            detents = [.fraction(0.86), .large]
         case "compose":
             root = AnyView(ComposePanel(
+                start: params["start"] as? String,
                 saved: ((params["saved"] as? [Any]) ?? []).compactMap(LineSpec.init),
                 preview: ((params["previewLines"] as? [Any]) ?? []).compactMap(LineSpec.init),
                 analyze: { [weak self] request in await self?.analyze(request) ?? ["ok": false, "error": "Appka není připravená."] },
@@ -907,15 +943,8 @@ struct GlassShape: ViewModifier {
     }
 }
 
-/// Obal skleněného tlačítka: klepnutí ve výřezu pro maskota propustí dál do webu (na maskota).
-final class GlassContainer: UIView {
-    var hole: CGRect?
-
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        if let hole, UIBezierPath(ovalIn: hole).contains(point) { return false }
-        return super.point(inside: point, with: event)
-    }
-}
+/// Obal skleněného tlačítka ve scrollView (průhlednost a klepnutí se řídí na něm, ne na hostingu SwiftUI).
+final class GlassContainer: UIView {}
 
 /// Spravuje skleněná tlačítka ve scrollView webu: scrollují s obsahem bez zpoždění, sklo láme skutečný obsah pod nimi.
 final class GlassLayer: NSObject {
@@ -938,7 +967,7 @@ final class GlassLayer: NSObject {
         self.visible = visible
         let scrollView = webView.scrollView
         if observation == nil {
-            // u maskota (dole uprostřed) do skla vyříznout kruh, ať ho tlačítka při scrollu nepřekrývají
+            // u maskota (dole uprostřed) sklo schovat, ať ho tlačítka při scrollu nepřekrývají
             observation = scrollView.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in
                 DispatchQueue.main.async { self?.applyVisibility() }
             }
@@ -974,45 +1003,15 @@ final class GlassLayer: NSObject {
         applyVisibility()
     }
 
-    /// Jen screenshoty: posune stránku tak, aby tlačítko Týden stálo pod maskotem.
-    func alignForDemo() {
-        guard let webView, let dock, let item = items.values.first(where: { $0.label == "Týden" }) else { return }
-        let scrollView = webView.scrollView
-        let maxY = scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom
-        let y = min(max(item.frame.midY - dock.midY, -scrollView.adjustedContentInset.top), maxY)
-        scrollView.setContentOffset(CGPoint(x: 0, y: y), animated: false)
-        applyVisibility()
-    }
-
     private func applyVisibility() {
         guard let webView else { return }
         for (id, box) in boxes {
-            let show = visible
-            // Tlačítko pod maskotem se neschovává: dostane masku s kruhovým výřezem, maskot zůstane vidět nad ním.
-            var mask: CAShapeLayer?
+            var show = visible
+            // u maskota (dole uprostřed) sklo schovat, ať ho tlačítka při scrollu nepřekrývají
             if show, let dock, let item = items[id] {
                 let onScreen = webView.scrollView.convert(item.frame, to: webView)
-                let hole = dock.insetBy(dx: 2, dy: 2)
-                if onScreen.intersects(hole) {
-                    let local = hole.offsetBy(dx: -onScreen.minX, dy: -onScreen.minY)
-                    let path = UIBezierPath(rect: CGRect(origin: .zero, size: item.frame.size).insetBy(dx: -40, dy: -40))
-                    path.append(UIBezierPath(ovalIn: local))
-                    let layer = CAShapeLayer()
-                    layer.path = path.cgPath
-                    layer.fillRule = .evenOdd
-                    mask = layer
-                    box.hole = local
-                } else {
-                    box.hole = nil
-                }
-            } else {
-                box.hole = nil
+                if onScreen.insetBy(dx: -6, dy: -6).intersects(dock) { show = false }
             }
-            // maska bez implicitní animace, ať výřez při scrollu jede přesně s maskotem
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            box.layer.mask = mask
-            CATransaction.commit()
             let alpha: CGFloat = show ? 1 : 0
             if box.alpha != alpha {
                 UIView.animate(withDuration: 0.18) { box.alpha = alpha }
@@ -1238,7 +1237,10 @@ struct ComposePanel: View {
     @State private var manualKcal = ""
     @FocusState private var textFocused: Bool
 
-    init(saved: [LineSpec], preview: [LineSpec], analyze: @escaping ([String: Any]) async -> [String: Any], finish: @escaping ([String: Any]?) -> Void) {
+    let start: String?
+
+    init(start: String? = nil, saved: [LineSpec], preview: [LineSpec], analyze: @escaping ([String: Any]) async -> [String: Any], finish: @escaping ([String: Any]?) -> Void) {
+        self.start = start
         self.saved = saved
         self.analyze = analyze
         self.finish = finish
@@ -1304,6 +1306,16 @@ struct ComposePanel: View {
                     sendPhoto(image, mode: mode)
                 }
                 .ignoresSafeArea()
+            }
+            .task {
+                // z widgetu nebo připomínky: rovnou text, foťák na jídlo, nebo foťák na etiketu
+                guard stage == .input, let start else { return }
+                try? await Task.sleep(for: .milliseconds(450))
+                switch start {
+                case "photo": cameraMode = "food"
+                case "label": cameraMode = "label"
+                default: tab = 0; textFocused = true
+                }
             }
             .onChange(of: pickerItem) { _, item in
                 guard let item else { return }
@@ -1576,4 +1588,226 @@ struct MealPanel: View {
 /// Slider bez kroku (iOS 26 jinak kreslí pod něj tečky) – hodnota se zaokrouhluje na krok tady.
 func snapped(_ value: Binding<Double>, step: Double) -> Binding<Double> {
     Binding(get: { value.wrappedValue }, set: { value.wrappedValue = (($0 / step).rounded() * step) })
+}
+
+// MARK: - Nové jídlo (Moje jídla)
+
+struct NewFoodPanel: View {
+    let finish: ([String: Any]?) -> Void
+
+    @State private var name = ""
+    @State private var perServing = false
+    @State private var servingGrams = ""
+    @State private var protein = ""
+    @State private var kcal = ""
+    @State private var carbs = ""
+    @State private var fat = ""
+    @FocusState private var focus: Field?
+
+    enum Field { case name, serving, protein, kcal, carbs, fat }
+
+    private func value(_ text: String) -> Double { Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+    private var canSave: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Název jídla", text: $name)
+                        .focused($focus, equals: .name)
+                        .submitLabel(.next)
+                        .onSubmit { focus = perServing ? .serving : .protein }
+                }
+                Section {
+                    Picker("Hodnoty platí", selection: $perServing) {
+                        Text("Na 100 g").tag(false)
+                        Text("Na porci").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                    .sensoryFeedback(.selection, trigger: perServing)
+                }
+                Section {
+                    if perServing { field("Porce váží", "g", $servingGrams, .serving) }
+                    field("Bílkoviny", "g", $protein, .protein)
+                    field("Kalorie", "kcal", $kcal, .kcal)
+                    field("Sacharidy", "g", $carbs, .carbs)
+                    field("Tuky", "g", $fat, .fat)
+                } footer: {
+                    Text(perServing ? "Hodnoty pro jednu porci." : "Hodnoty na 100 g, jak bývají na etiketě.")
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .navigationTitle("Nové jídlo")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Zrušit", systemImage: "xmark") { finish(nil) }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Uložit", systemImage: "checkmark") {
+                        Haptics.play("success")
+                        finish(["name": name.trimmingCharacters(in: .whitespaces), "unit": perServing ? "serving" : "grams",
+                                "servingGrams": value(servingGrams), "protein": value(protein), "kcal": value(kcal),
+                                "carbs": value(carbs), "fat": value(fat)])
+                    }
+                    .glassButton(prominent: true)
+                    .disabled(!canSave)
+                }
+            }
+            .animation(.snappy, value: perServing)
+            .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focus = .name } }
+        }
+    }
+
+    private func field(_ label: String, _ unit: String, _ text: Binding<String>, _ id: Field) -> some View {
+        HStack {
+            Text(label)
+            Spacer()
+            TextField("0", text: text)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(maxWidth: 110)
+                .focused($focus, equals: id)
+            Text(unit).foregroundStyle(.secondary).frame(width: 34, alignment: .leading)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { focus = id }
+    }
+}
+
+// MARK: - Widgety, rychlý zápis a připomínky
+
+/// Rychlý zápis z widgetu (eternity://log/text|photo|label) nebo z připomínky.
+/// Odkaz může přijít dřív, než naběhne web, proto se drží, dokud si ho plugin nevyzvedne.
+enum QuickLog {
+    static let notification = Notification.Name("EternityQuickLog")
+    private static var pending: String?
+
+    static func route(_ mode: String) {
+        pending = ["text", "photo", "label"].contains(mode) ? mode : "text"
+        NotificationCenter.default.post(name: notification, object: nil)
+    }
+
+    static func take() -> String? {
+        defer { pending = nil }
+        return pending
+    }
+
+    static func handle(url: URL) -> Bool {
+        guard url.scheme == "eternity" else { return false }
+        route(url.pathComponents.dropFirst().first ?? url.host ?? "text")
+        return true
+    }
+}
+
+struct TodaySnapshot: Codable {
+    var date: String
+    var kcal: Double
+    var kcalGoal: Double
+    var protein: Double
+    var proteinGoal: Double
+    var updated: Double
+}
+
+/// Sdílený kontejner appky a widgetu. Sideloadly skupinu přejmenuje na group.app.eternity.kcal.<TÝM>,
+/// proto se skutečné jméno čte z vlastního podpisového profilu (appka i widget každý ze svého).
+enum SharedStore {
+    static let base = "group.app.eternity.kcal"
+    static let key = "today"
+
+    static var suite: String {
+        if let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+           let data = try? Data(contentsOf: url),
+           let start = data.range(of: Data("<?xml".utf8)),
+           let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex),
+           let plist = try? PropertyListSerialization.propertyList(from: data.subdata(in: start.lowerBound..<end.upperBound), format: nil) as? [String: Any],
+           let ent = plist["Entitlements"] as? [String: Any],
+           let groups = ent["com.apple.security.application-groups"] as? [String],
+           let match = groups.first(where: { $0.hasPrefix(base) }) {
+            return match
+        }
+        return base
+    }
+
+    /// Vrací, jestli se zápis do sdíleného kontejneru povedl (bez App Group widget data neuvidí).
+    @discardableResult
+    static func save(_ snapshot: TodaySnapshot) -> Bool {
+        let name = suite
+        guard FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: name) != nil,
+              let defaults = UserDefaults(suiteName: name),
+              let data = try? JSONEncoder().encode(snapshot) else { return false }
+        defaults.set(data, forKey: key)
+        return true
+    }
+}
+
+/// Připomínky „zapiš jídlo“ na pár dní dopředu. Termín se přeskočí, když jídlo přibylo krátce před ním.
+enum Reminders {
+    private static let slots: [(hour: Int, minute: Int, title: String, body: String)] = [
+        (9, 30, "Snídaně?", "Co sis dal ráno? Zapiš to, dokud si to pamatuješ."),
+        (13, 0, "Oběd zapsaný?", "Vyfoť talíř nebo napiš, co bylo. Zabere to pár vteřin."),
+        (16, 30, "Svačina", "Něco malého mezi tím? I to se počítá."),
+        (20, 0, "Večeře", "Zapiš večeři, ať den sedí, než půjdeš spát.")
+    ]
+    private static let prefix = "eternity.reminder."
+
+    static func reschedule(lastMeal: Date?, enabled: Bool) {
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            switch settings.authorizationStatus {
+            case .notDetermined:
+                center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                    if granted { schedule(center, lastMeal: lastMeal, enabled: enabled) }
+                }
+            case .denied:
+                return
+            default:
+                schedule(center, lastMeal: lastMeal, enabled: enabled)
+            }
+        }
+    }
+
+    private static func schedule(_ center: UNUserNotificationCenter, lastMeal: Date?, enabled: Bool) {
+        center.getPendingNotificationRequests { pending in
+            center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(prefix) })
+            guard enabled else { return }
+            let calendar = Calendar.current
+            let now = Date()
+            for day in 0..<5 {
+                guard let date = calendar.date(byAdding: .day, value: day, to: calendar.startOfDay(for: now)) else { continue }
+                for slot in slots {
+                    guard let fire = calendar.date(bySettingHour: slot.hour, minute: slot.minute, second: 0, of: date), fire > now else { continue }
+                    // jídlo zapsané v posledních 2,5 h před termínem → připomínka není potřeba
+                    if let lastMeal, lastMeal <= fire, fire.timeIntervalSince(lastMeal) < 2.5 * 3600 { continue }
+                    let content = UNMutableNotificationContent()
+                    content.title = slot.title
+                    content.body = slot.body
+                    content.sound = .default
+                    content.userInfo = ["quickLog": "text"]
+                    let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+                    let id = prefix + "\(parts.year ?? 0)-\(parts.month ?? 0)-\(parts.day ?? 0)-\(slot.hour)"
+                    center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+                }
+            }
+        }
+    }
+}
+
+/// Klepnutí na připomínku otevře rovnou zápis jídla.
+final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = NotificationRouter()
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        let mode = response.notification.request.content.userInfo["quickLog"] as? String ?? "text"
+        DispatchQueue.main.async { QuickLog.route(mode) }
+        completionHandler()
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        // v otevřené appce připomínku neukazovat
+        completionHandler([])
+    }
 }

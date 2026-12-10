@@ -10,6 +10,8 @@ struct CapacitorApp: App {
             CapacitorView()
                 .ignoresSafeArea()
                 .onOpenURL { url in
+                    // eternity://log/… z widgetu Rychle zapsat otevře rovnou zápis jídla
+                    if QuickLog.handle(url: url) { return }
                     SceneDelegateProxy.shared.handle(openURL: url)
                 }
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
