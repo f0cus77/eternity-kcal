@@ -17,9 +17,9 @@
 @layer base {
   :root, :root.dark {
     color-scheme: dark;
-    --bg: #1b1a1f;
-    --surface: #252329;
-    --surface-2: #2f2c34;
+    --bg: #131217;
+    --surface: #1d1b22;
+    --surface-2: #27242c;
     --text: #f7f5fa;
     --muted: #9c97a5;
     --faint: #6f6a78;
@@ -34,7 +34,7 @@
     --mascot-grad: linear-gradient(135deg, #335fcf, #9342c1 26%, #da3dc0 48%, #f950a1 64%, #ff746e 82%, #ff9344);
     --vice-grad: linear-gradient(90deg, #5d4dc5, #9342c1 18%, #da3dc0 40%, #f950a1 58%, #ff746e 78%, #ffa53f);
     /* iOS sklo: průsvitná plocha + rozmazání + sytost, světlá hrana nahoře */
-    --glass: rgba(40, 38, 46, .56);
+    --glass: rgba(32, 30, 38, .56);
     --glass-edge: rgba(255, 255, 255, .13);
     --glass-highlight: rgba(255, 255, 255, .14);
     --glass-fill: rgba(255, 255, 255, .08);
@@ -56,11 +56,11 @@
     --top-safe: max(18px, calc(env(safe-area-inset-top, 0px) + 22px));
 
     /* shadcn aliasy pro zbylé ui komponenty */
-    --background: 252 9% 11%;
+    --background: 252 12% 8%;
     --foreground: 270 20% 97%;
     --border: 0 0% 100%;
     --primary: 330 93% 64%;
-    --primary-foreground: 252 9% 11%;
+    --primary-foreground: 252 12% 8%;
     --muted-foreground: 267 6% 62%;
     --radius: 14px;
   }

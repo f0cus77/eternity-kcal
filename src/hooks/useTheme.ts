@@ -4,7 +4,7 @@ import { useEffect } from "react";
 export type Theme = "dark";
 
 const KEY = "eternity:theme";
-const BG = "#1B1A1F";
+const BG = "#131217";
 
 export const readThemeMode = (): Theme => "dark";
 
