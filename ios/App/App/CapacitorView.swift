@@ -2356,7 +2356,7 @@ struct MascotMorphSource: View {
     @ViewBuilder private var source: some View {
         let art = MascotBodyArt(frame: model.frame, size: 78)
         if #available(iOS 18.0, *) {
-            art.matchedTransitionSource(id: "mascot", in: namespace) { $0.clipShape(Circle()).background(.clear) }
+            art.matchedTransitionSource(id: "mascot", in: namespace) { $0.clipShape(RoundedRectangle(cornerRadius: 37, style: .continuous)).background(.clear) }
         } else {
             art
         }
