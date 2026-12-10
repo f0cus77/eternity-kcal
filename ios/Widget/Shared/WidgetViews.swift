@@ -57,7 +57,7 @@ struct ClearGlass<S: InsettableShape>: ViewModifier {
 
 enum WTheme {
     static let bg = Color(red: 0.106, green: 0.102, blue: 0.122)        // #1b1a1f jako appka
-    static let muted = Color(red: 0.612, green: 0.592, blue: 0.647)     // #9c97a5
+    static let muted = Color.white.opacity(0.62)                        // jako #9c97a5 na tmavém, čitelné i na skle
     static let track = Color.white.opacity(0.10)
     static let tile = Color.white.opacity(0.07)
 }
