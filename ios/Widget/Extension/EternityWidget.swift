@@ -14,10 +14,17 @@ enum SharedStore {
            let plist = try? PropertyListSerialization.propertyList(from: data.subdata(in: start.lowerBound..<end.upperBound), format: nil) as? [String: Any],
            let ent = plist["Entitlements"] as? [String: Any],
            let groups = ent["com.apple.security.application-groups"] as? [String],
-           let match = groups.first(where: { $0.hasPrefix(base) }) {
+           // Impactor přidá i vlastní skupinu každého bundlu (…kcal.widget.TÝM); společná je ta nejkratší
+           let match = groups.filter({ $0.hasPrefix(base) }).min(by: { $0.count < $1.count }) {
             return match
         }
         return base
+    }
+
+    static var status: String {
+        let name = suite
+        let ok = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: name) != nil
+        return "\(name.replacingOccurrences(of: base, with: "…")) · \(ok ? "OK" : "bez kontejneru")"
     }
 
     static func load() -> TodaySnapshot? {
@@ -55,7 +62,7 @@ struct ProgressWidgetView: View {
     var body: some View {
         Group {
             switch family {
-            case .systemMedium: ProgressMediumView(snap: entry.snap)
+            case .systemMedium: ProgressMediumView(snap: entry.snap, detail: SharedStore.status)
             case .accessoryCircular:
                 if let s = entry.snap?.forToday() {
                     Gauge(value: min(1, s.kcal / max(1, s.kcalGoal))) {
@@ -67,7 +74,7 @@ struct ProgressWidgetView: View {
                 } else {
                     Image(systemName: "fork.knife")
                 }
-            default: ProgressSmallView(snap: entry.snap)
+            default: ProgressSmallView(snap: entry.snap, detail: SharedStore.status)
             }
         }
         .foregroundStyle(.white)

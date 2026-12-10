@@ -75,6 +75,24 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
         flushQuickLog()
     }
 
+    private static var reportedWidget = false
+
+    /// Jednou za spuštění: appka nemá sdílený kontejner, takže widget Dnešek data neuvidí.
+    private func reportWidgetProblem() {
+        guard !Self.reportedWidget, let vc = bridge?.viewController else { return }
+        Self.reportedWidget = true
+        var top: UIViewController = vc
+        while let next = top.presentedViewController { top = next }
+        let alert = UIAlertController(
+            title: "Widget Dnešek nemá data",
+            message: "Podpis appky nedal sdílený kontejner (App Group), takže widget čísla neuvidí. Nahraj Eternity přes Impactor místo Sideloadly.
+
+\(SharedStore.status)",
+            preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        top.present(alert, animated: true)
+    }
+
     private func flushQuickLog() {
         guard let mode = QuickLog.take() else { return }
         notifyListeners("quickLog", data: ["mode": mode], retainUntilConsumed: true)
@@ -92,9 +110,10 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
         let remind = (params["reminders"] as? Bool) ?? true
         DispatchQueue.main.async {
             let shared = SharedStore.save(snapshot)
+            if !shared { self.reportWidgetProblem() }
             WidgetCenter.shared.reloadAllTimelines()
             Reminders.reschedule(lastMeal: lastMeal, enabled: remind)
-            call.resolve(["shared": shared])
+            call.resolve(["shared": shared, "status": SharedStore.status])
         }
     }
 
@@ -1698,7 +1717,9 @@ enum QuickLog {
 
     static func handle(url: URL) -> Bool {
         guard url.scheme == "eternity" else { return false }
-        route(url.pathComponents.dropFirst().first ?? url.host ?? "text")
+        // eternity://open (kroužek Dnešek) jen otevře appku, zápis jen eternity://log/…
+        guard url.host == "log" else { return true }
+        route(url.pathComponents.dropFirst().first ?? "text")
         return true
     }
 }
@@ -1726,10 +1747,18 @@ enum SharedStore {
            let plist = try? PropertyListSerialization.propertyList(from: data.subdata(in: start.lowerBound..<end.upperBound), format: nil) as? [String: Any],
            let ent = plist["Entitlements"] as? [String: Any],
            let groups = ent["com.apple.security.application-groups"] as? [String],
-           let match = groups.first(where: { $0.hasPrefix(base) }) {
+           // Impactor přidá i vlastní skupinu každého bundlu (…kcal.widget.TÝM); společná je ta nejkratší
+           let match = groups.filter({ $0.hasPrefix(base) }).min(by: { $0.count < $1.count }) {
             return match
         }
         return base
+    }
+
+    /// Pro diagnostiku: skupina a jestli k ní iOS dal kontejner.
+    static var status: String {
+        let name = suite
+        let ok = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: name) != nil
+        return "\(name) · \(ok ? "kontejner OK" : "bez kontejneru")"
     }
 
     /// Vrací, jestli se zápis do sdíleného kontejneru povedl (bez App Group widget data neuvidí).

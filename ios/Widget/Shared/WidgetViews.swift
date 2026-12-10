@@ -68,6 +68,7 @@ struct Rings: View {
 
 struct ProgressSmallView: View {
     let snap: TodaySnapshot?
+    var detail: String? = nil
 
     var body: some View {
         if let s = snap?.forToday() {
@@ -95,13 +96,14 @@ struct ProgressSmallView: View {
                     .minimumScaleFactor(0.7)
             }
         } else {
-            UnavailableView()
+            UnavailableView(detail: detail)
         }
     }
 }
 
 struct ProgressMediumView: View {
     let snap: TodaySnapshot?
+    var detail: String? = nil
 
     var body: some View {
         if let s = snap?.forToday() {
@@ -126,7 +128,7 @@ struct ProgressMediumView: View {
                 }
             }
         } else {
-            UnavailableView()
+            UnavailableView(detail: detail)
         }
     }
 }
@@ -161,6 +163,8 @@ struct Bar: View {
 }
 
 struct UnavailableView: View {
+    var detail: String? = nil
+
     var body: some View {
         VStack(spacing: 8) {
             Rings(kcal: 0, protein: 0, size: 64, line: 7)
@@ -169,6 +173,10 @@ struct UnavailableView: View {
             Text("a widget načte dnešek")
                 .font(.system(size: 11))
                 .foregroundStyle(WTheme.muted)
+            if let detail {
+                // diagnostika sdíleného kontejneru (App Group) – kvůli podepisování mimo App Store
+                Text(detail).font(.system(size: 8, design: .monospaced)).foregroundStyle(WTheme.muted.opacity(0.8)).lineLimit(2)
+            }
         }
         .multilineTextAlignment(.center)
     }
