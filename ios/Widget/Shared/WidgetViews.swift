@@ -55,10 +55,12 @@ struct Rings: View {
     private func ring(progress: Double, color: Color, inset: CGFloat) -> some View {
         ZStack {
             Circle().stroke(WTheme.track, lineWidth: line)
-            Circle()
-                .trim(from: 0, to: max(0.001, min(1, progress)))
-                .stroke(color, style: StrokeStyle(lineWidth: line, lineCap: .round))
-                .rotationEffect(.degrees(-90))
+            if progress > 0.005 {
+                Circle()
+                    .trim(from: 0, to: min(1, progress))
+                    .stroke(color, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
         }
         .padding(inset + line / 2)
     }
@@ -72,10 +74,10 @@ struct ProgressSmallView: View {
             let left = s.kcalGoal - s.kcal
             VStack(spacing: 8) {
                 ZStack {
-                    Rings(kcal: s.kcal / max(1, s.kcalGoal), protein: s.protein / max(1, s.proteinGoal), size: 104)
+                    Rings(kcal: s.kcal / max(1, s.kcalGoal), protein: s.protein / max(1, s.proteinGoal), size: 108, line: 9)
                     VStack(spacing: 0) {
                         Text(czNumber(abs(left)))
-                            .font(.system(size: 21, weight: .bold, design: .rounded))
+                            .font(.system(size: 17, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .minimumScaleFactor(0.6)
                             .lineLimit(1)
@@ -83,7 +85,7 @@ struct ProgressSmallView: View {
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(WTheme.muted)
                     }
-                    .frame(width: 64)
+                    .frame(width: 52)
                 }
                 Text("\(czNumber(s.protein)) / \(czNumber(s.proteinGoal)) g bílkovin")
                     .font(.system(size: 11, weight: .semibold))
@@ -105,18 +107,18 @@ struct ProgressMediumView: View {
         if let s = snap?.forToday() {
             HStack(spacing: 18) {
                 ZStack {
-                    Rings(kcal: s.kcal / max(1, s.kcalGoal), protein: s.protein / max(1, s.proteinGoal), size: 112)
+                    Rings(kcal: s.kcal / max(1, s.kcalGoal), protein: s.protein / max(1, s.proteinGoal), size: 116, line: 9)
                     VStack(spacing: 0) {
                         Text(czNumber(abs(s.kcalGoal - s.kcal)))
-                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                            .font(.system(size: 18, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .minimumScaleFactor(0.6)
                             .lineLimit(1)
-                        Text(s.kcal <= s.kcalGoal ? "kcal zbývá" : "kcal přes")
+                        Text(s.kcal <= s.kcalGoal ? "zbývá" : "přes cíl")
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(WTheme.muted)
                     }
-                    .frame(width: 70)
+                    .frame(width: 58)
                 }
                 VStack(alignment: .leading, spacing: 14) {
                     Bar(title: "Kalorie", value: s.kcal, goal: s.kcalGoal, unit: "kcal", color: .white)
