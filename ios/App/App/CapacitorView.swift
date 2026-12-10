@@ -85,9 +85,7 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
         while let next = top.presentedViewController { top = next }
         let alert = UIAlertController(
             title: "Widget Dnešek nemá data",
-            message: "Podpis appky nedal sdílený kontejner (App Group), takže widget čísla neuvidí. Nahraj Eternity přes Impactor místo Sideloadly.
-
-\(SharedStore.status)",
+            message: "Podpis appky nedal sdílený kontejner (App Group), takže widget čísla neuvidí. Nahraj Eternity přes Impactor místo Sideloadly. \(SharedStore.status)",
             preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
         top.present(alert, animated: true)
