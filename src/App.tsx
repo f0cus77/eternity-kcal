@@ -25,7 +25,7 @@ const shouldShowIntro = () => {
 };
 
 export default function App() {
-  const { theme, toggle } = useTheme();
+  const { theme } = useTheme();
   const [composerOpen, setComposerOpen] = useState(false);
   // okno je vidět včetně morfu zpět do maskota – po tu dobu je maskot v docku schovaný
   const [composerShown, setComposerShown] = useState(false);
@@ -103,7 +103,6 @@ export default function App() {
         onIntroDone={finishIntro}
         fedPulse={fedPulse}
         theme={theme}
-        onToggleTheme={toggle}
       />
 
       {shownOverlay === "week" && <Week open={overlay === "week"} focus={weekFocus} onExited={pageExited} meals={meals} onClose={() => setOverlay(null)} onOpenMeal={openMeal} />}

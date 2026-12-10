@@ -20,14 +20,14 @@ await mkdir(outDir, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const links = [];
 
-for (const theme of ["dark", "light"]) {
+for (const theme of ["dark"]) { // Eternity má od 2026-12-10 jen tmavý vzhled
   for (const [w, h, dpr] of DEVICES) {
     const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });
     await page.setContent(`<!doctype html><html class="${theme}"><head><style>html,body{margin:0;height:100%}${css}</style></head><body>${splash}</body></html>`);
     const file = `${theme}-${w * dpr}x${h * dpr}.png`;
     await page.screenshot({ path: path.join(outDir, file) });
     await page.close();
-    const media = `(device-width: ${w}px) and (device-height: ${h}px) and (-webkit-device-pixel-ratio: ${dpr}) and (orientation: portrait) and (prefers-color-scheme: ${theme})`;
+    const media = `(device-width: ${w}px) and (device-height: ${h}px) and (-webkit-device-pixel-ratio: ${dpr}) and (orientation: portrait)`;
     links.push(`    <link rel="apple-touch-startup-image" media="${media}" href="/splash/${file}" />`);
   }
 }

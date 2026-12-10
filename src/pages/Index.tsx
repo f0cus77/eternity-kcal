@@ -9,7 +9,6 @@ import LiquidBar from "@/components/LiquidBar";
 import { MascotDock, type MascotState } from "@/components/Mascot";
 import MealCard from "@/components/MealCard";
 import RollingNumber from "@/components/RollingNumber";
-import ThemeToggle from "@/components/ThemeToggle";
 import UndoToast, { type Notice } from "@/components/UndoToast";
 import WeightSheet from "@/components/WeightSheet";
 import { haptic, isNative, nativeGoals, nativeGrams, nativeSteps, nativeWeight } from "@/lib/native";
@@ -49,10 +48,9 @@ interface IndexProps {
   morph: boolean;
   fedPulse: number;
   theme: Theme;
-  onToggleTheme: () => void;
 }
 
-export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOpenMeal, onAddFood, onOpenWeek, onOpenFoods, composerOpen, intro, onIntroDone, morph, fedPulse, theme, onToggleTheme }: IndexProps) {
+export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOpenMeal, onAddFood, onOpenWeek, onOpenFoods, composerOpen, intro, onIntroDone, morph, fedPulse, theme }: IndexProps) {
   const { settings } = useUserSettings();
   const [openQuick, setOpenQuick] = useState<string | null>(null);
   const [amounts, setAmounts] = useState<Record<string, number>>({});
@@ -166,7 +164,6 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
             <p className="brand">Eternity</p>
             <p className="today-date">{now.toLocaleDateString("cs-CZ", { weekday: "long", day: "numeric", month: "long" })}</p>
           </div>
-          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         </header>
 
         {storageError && <p className="inline-error" role="alert">Poslední změna se neuložila, úložiště prohlížeče je plné. Zapsané zůstane jen do zavření appky.</p>}

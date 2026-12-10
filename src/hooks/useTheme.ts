@@ -1,54 +1,25 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect } from "react";
 
-export type ThemeMode = "system" | "dark" | "light";
-export type Theme = "dark" | "light";
+// Eternity má jen tmavý vzhled (světlý byl na iPhonu nečitelný a Matouš ho nepoužíval, 2026-12-10).
+export type Theme = "dark";
 
 const KEY = "eternity:theme";
-const THEME_COLORS = { dark: "#0E0D12", light: "#F5F3F7" };
+const BG = "#1B1A1F";
 
-export const readThemeMode = (): ThemeMode => {
-  try {
-    const value = localStorage.getItem(KEY);
-    return value === "dark" || value === "light" ? value : "system";
-  } catch {
-    return "system";
-  }
-};
+export const readThemeMode = (): Theme => "dark";
 
-const resolve = (mode: ThemeMode): Theme =>
-  mode === "system" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : mode;
-
-export function applyTheme(mode: ThemeMode): Theme {
-  const theme = resolve(mode);
+export function applyTheme(_mode?: unknown): Theme {
   const root = document.documentElement;
-  root.classList.toggle("dark", theme === "dark");
-  root.classList.toggle("light", theme === "light");
-  root.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLORS[theme]);
-  // iOS PWA: bílé písmo stavového řádku by na světlém podkladu zmizelo
-  document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.setAttribute("content", theme === "light" ? "default" : "black-translucent");
-  return theme;
+  root.classList.add("dark");
+  root.classList.remove("light");
+  root.dataset.theme = "dark";
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", BG);
+  document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.setAttribute("content", "black-translucent");
+  try { localStorage.removeItem(KEY); } catch { /* nic */ }
+  return "dark";
 }
 
-/** Tmavý/světlý vzhled. Dokud uživatel nepřepne, řídí se systémem. */
 export function useTheme() {
-  const [mode, setMode] = useState<ThemeMode>(readThemeMode);
-  const [theme, setTheme] = useState<Theme>(() => resolve(readThemeMode()));
-
-  useEffect(() => {
-    setTheme(applyTheme(mode));
-    if (mode !== "system") return;
-    const query = matchMedia("(prefers-color-scheme: light)");
-    const onChange = () => setTheme(applyTheme("system"));
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, [mode]);
-
-  const toggle = useCallback(() => {
-    const next: Theme = theme === "dark" ? "light" : "dark";
-    try { localStorage.setItem(KEY, next); } catch { /* jen pro tuto relaci */ }
-    setMode(next);
-  }, [theme]);
-
-  return { theme, toggle };
+  useEffect(() => { applyTheme(); }, []);
+  return { theme: "dark" as Theme };
 }
