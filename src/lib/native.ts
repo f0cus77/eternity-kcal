@@ -209,14 +209,14 @@ export function startNativeGlass(): () => void {
 // AI požadavek přijde z nativního okna jako událost „analyze“, web ho pošle na /api/analyze (Gemini na Vercelu)
 // a výsledek vrátí přes analysisResult. Ukládá se stejnými funkcemi jako ve webovém okně.
 
-import { analyzeFood, analyzeFoodPhoto, OfflineError, warmUpAnalysis, type AnalyzedFoodItem } from "@/services/api";
+import { analyzeFood, analyzeFoodPhoto, lookupBarcode, NotFoundError, OfflineError, warmUpAnalysis, type AnalyzedFoodItem } from "@/services/api";
 import { itemFrom, mealFromItems, sourceFromFood, sourceFromItem, sumMacros } from "@/lib/portion";
 import { generateId } from "@/lib/generate-id";
 import type { CustomFood, FoodItem, MealEntry } from "@/types/nutrition";
 
 interface NativeBridgeExtra {
   analysisResult(options: Record<string, unknown>): Promise<void>;
-  addListener(event: "analyze", handler: (data: { requestId: string; kind: "text" | "photo"; text?: string; base64?: string; mode?: "food" | "label" }) => void): Promise<PluginListenerHandle>;
+  addListener(event: "analyze", handler: (data: { requestId: string; kind: "text" | "photo" | "barcode"; text?: string; base64?: string; code?: string; mode?: "food" | "label" }) => void): Promise<PluginListenerHandle>;
 }
 const Bridge = Native as unknown as NativeBridgeExtra & typeof Native;
 
@@ -252,15 +252,17 @@ const base64ToFile = (base64: string) => {
 /** Jednou při startu appky: obsluha AI požadavků z nativního okna. */
 export function startNativeAnalysis(): () => void {
   if (!isNative()) return () => undefined;
-  const handle = Bridge.addListener("analyze", async ({ requestId, kind, text, base64, mode }) => {
+  const handle = Bridge.addListener("analyze", async ({ requestId, kind, text, base64, code, mode }) => {
     try {
-      const result = kind === "text" ? await analyzeFood(text ?? "") : await analyzeFoodPhoto(base64ToFile(base64 ?? ""), mode ?? "food");
+      const result = kind === "barcode" ? await lookupBarcode(code ?? "")
+        : kind === "text" ? await analyzeFood(text ?? "")
+        : await analyzeFoodPhoto(base64ToFile(base64 ?? ""), mode ?? "food");
       const sources = result.items.map(draftSource);
       drafts = new Map(sources.map((s) => [s.key, s]));
       await Bridge.analysisResult({ requestId, ok: true, comment: result.comment, lines: sources.map((s) => lineSpec(s, s.defaultAmount)) });
     } catch (reason) {
       await Bridge.analysisResult({
-        requestId, ok: false, offline: reason instanceof OfflineError,
+        requestId, ok: false, offline: reason instanceof OfflineError, notFound: reason instanceof NotFoundError,
         error: reason instanceof Error ? reason.message : "Analýza se nepovedla.",
       });
     }

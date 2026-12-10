@@ -3,6 +3,7 @@ import UIKit
 import Capacitor
 import WebKit
 import PhotosUI
+import VisionKit
 import WidgetKit
 import UserNotifications
 
@@ -36,7 +37,7 @@ final class EternityBridgeViewController: CAPBridgeViewController {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
                 guard let self else { return }
                 if kind != "home" {
-                    let shown = kind == "composeResult" ? "compose" : kind
+                    let shown = kind.hasPrefix("compose") ? "compose" : kind
                     self.native.show(kind: shown, params: EternityNativePlugin.demoParams(kind), dark: true, from: self) { _ in }
                 }
             }
@@ -351,6 +352,8 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
         case "weight": return ["value": 82.4]
         case "steps": return ["value": 8500, "weight": 82.4]
         case "compose": return ["saved": [demoLine("a", "Kuřecí prsa, syrová", 100), demoLine("b", "Tvaroh s ovocem", 250)]]
+        case "composeFoto": return ["start": "demo-foto"]
+        case "composeMissing": return ["start": "demo-missing"]
         case "composeResult": return ["previewLines": [demoLine("r1", "Kuřecí prsa, pečená", 200), demoLine("r2", "Rýže jasmínová, vařená", 150)]]
         case "meal": return ["title": "Kuřecí prsa, rýže", "subtitle": "středa 9. prosince 12:40", "comment": "Hodně bílkovin, rýže drží energii.", "isToday": true,
                              "lines": [demoLine("m1", "Kuřecí prsa, pečená", 200), demoLine("m2", "Rýže jasmínová, vařená", 150)]]
@@ -1219,6 +1222,94 @@ struct CameraPicker: UIViewControllerRepresentable {
     }
 }
 
+// MARK: - Skener čárových kódů (VisionKit: živý obraz, nic se nefotí)
+
+enum BarcodeScanner {
+    /// Zařízení umí živé skenování (A12+) a appka smí na kameru.
+    @MainActor static var available: Bool { DataScannerViewController.isSupported && DataScannerViewController.isAvailable }
+}
+
+struct BarcodeScannerView: UIViewControllerRepresentable {
+    let onCode: (String) -> Void
+
+    func makeUIViewController(context: Context) -> DataScannerViewController {
+        let scanner = DataScannerViewController(
+            recognizedDataTypes: [.barcode(symbologies: [.ean13, .ean8, .upce])],
+            qualityLevel: .balanced,
+            recognizesMultipleItems: false,
+            isHighFrameRateTrackingEnabled: true,
+            isHighlightingEnabled: true)
+        scanner.delegate = context.coordinator
+        return scanner
+    }
+
+    func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {
+        if !scanner.isScanning { try? scanner.startScanning() }
+    }
+
+    static func dismantleUIViewController(_ scanner: DataScannerViewController, coordinator: Coordinator) {
+        scanner.stopScanning()
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(onCode: onCode) }
+
+    final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+        let onCode: (String) -> Void
+        private var done = false
+        init(onCode: @escaping (String) -> Void) { self.onCode = onCode }
+
+        func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
+            guard !done else { return }
+            for item in addedItems {
+                if case .barcode(let code) = item, let value = code.payloadStringValue, value.count >= 8 {
+                    done = true
+                    dataScanner.stopScanning()
+                    onCode(value)
+                    return
+                }
+            }
+        }
+    }
+}
+
+/// Celá obrazovka skeneru: živý obraz, nápověda a cesta ven na foto etikety.
+struct ScannerScreen: View {
+    let onCode: (String) -> Void
+    let onLabelPhoto: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        ZStack {
+            BarcodeScannerView(onCode: onCode).ignoresSafeArea()
+            VStack {
+                HStack {
+                    Spacer()
+                    Button("Zavřít", systemImage: "xmark") { onClose() }
+                        .labelStyle(.iconOnly).font(.title3.weight(.semibold))
+                        .frame(width: 44, height: 44)
+                        .glassButton()
+                }
+                .padding(.horizontal, 20)
+                Spacer()
+                Text("Namiř na čárový kód na obalu")
+                    .font(.headline).foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.6), radius: 6)
+                Button {
+                    onLabelPhoto()
+                } label: {
+                    Label("Kód nejde? Vyfotit etiketu", systemImage: "text.viewfinder").font(.headline)
+                        .padding(.vertical, 6).padding(.horizontal, 8)
+                }
+                .glassButton()
+                .padding(.top, 10)
+                .padding(.bottom, 24)
+            }
+            .padding(.top, 8)
+        }
+        .background(Color.black)
+    }
+}
+
 /// Fotka pro AI: max 1600 px, JPEG 0,8, base64 (web ji pošle na /api/analyze stejně jako fotku z prohlížeče).
 func photoBase64(_ image: UIImage) -> String? {
     let longest = Swift.max(image.size.width, image.size.height)
@@ -1232,6 +1323,7 @@ func photoBase64(_ image: UIImage) -> String? {
 
 struct ComposePanel: View {
     enum Stage { case input, loading, result, error, manual }
+    enum Capture: String, Identifiable { case food, label, scanner; var id: String { rawValue } }
 
     let saved: [LineSpec]
     let analyze: ([String: Any]) async -> [String: Any]
@@ -1246,7 +1338,8 @@ struct ComposePanel: View {
     @State private var errorText = ""
     @State private var offline = false
     @State private var lastRequest: [String: Any] = [:]
-    @State private var cameraMode: String?
+    @State private var capture: Capture?
+    @State private var notFound = false
     @State private var pickerItem: PhotosPickerItem?
     @State private var manualName = ""
     @State private var manualGrams = ""
@@ -1266,8 +1359,16 @@ struct ComposePanel: View {
         _comment = State(initialValue: preview.isEmpty ? "" : "Ukázka výsledku analýzy.")
     }
 
+    /// Otevře foťák nebo skener. Přes nil, aby šel otevřít i po přerušeném pokusu (dřív se tlačítko „zaseklo“).
+    private func open(_ target: Capture) {
+        let resolved: Capture = target == .scanner && !BarcodeScanner.available ? .label : target
+        capture = nil
+        DispatchQueue.main.async { capture = resolved }
+    }
+
     private func run(_ request: [String: Any]) {
         lastRequest = request
+        notFound = false
         textFocused = false
         withAnimation(.snappy) { stage = .loading }
         Task { @MainActor in
@@ -1283,6 +1384,7 @@ struct ComposePanel: View {
             } else {
                 errorText = result["error"] as? String ?? "Analýza se nepovedla."
                 offline = (result["offline"] as? Bool) ?? false
+                notFound = (result["notFound"] as? Bool) ?? false
                 Haptics.play("error")
                 withAnimation(.snappy) { stage = .error }
             }
@@ -1316,21 +1418,40 @@ struct ComposePanel: View {
                     }
                 }
             }
-            .fullScreenCover(isPresented: Binding(get: { cameraMode != nil }, set: { if !$0 { cameraMode = nil } })) {
-                CameraPicker { image in
-                    let mode = cameraMode ?? "food"
-                    cameraMode = nil
-                    sendPhoto(image, mode: mode)
+            .fullScreenCover(item: $capture) { target in
+                switch target {
+                case .scanner:
+                    ScannerScreen(
+                        onCode: { code in
+                            capture = nil
+                            Haptics.play("success")
+                            run(["kind": "barcode", "code": code])
+                        },
+                        onLabelPhoto: { open(.label) },
+                        onClose: { capture = nil })
+                case .food, .label:
+                    CameraPicker { image in
+                        capture = nil
+                        sendPhoto(image, mode: target.rawValue)
+                    }
+                    .ignoresSafeArea()
                 }
-                .ignoresSafeArea()
             }
             .task {
-                // z widgetu nebo připomínky: rovnou text, foťák na jídlo, nebo foťák na etiketu
+                // z widgetu nebo připomínky: rovnou text, foťák na jídlo, nebo skener etikety
                 guard stage == .input, let start else { return }
-                try? await Task.sleep(for: .milliseconds(450))
                 switch start {
-                case "photo": cameraMode = "food"
-                case "label": cameraMode = "label"
+                case "demo-foto": tab = 1; return
+                case "demo-missing":
+                    lastRequest = ["kind": "barcode", "code": "8590000000000"]
+                    errorText = "Tenhle kód databáze nezná."; notFound = true; stage = .error; return
+                default: break
+                }
+                // počkat, až panel dojede, jinak iOS foťák neotevře
+                try? await Task.sleep(for: .milliseconds(700))
+                switch start {
+                case "photo": open(.food)
+                case "label": tab = 1; open(.scanner)
                 default: tab = 0; textFocused = true
                 }
             }
@@ -1378,8 +1499,13 @@ struct ComposePanel: View {
                     GlassGroup(spacing: 12) {
                         VStack(spacing: 12) {
                             if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                                photoButton("Vyfotit jídlo", "camera.fill") { cameraMode = "food" }
-                                photoButton("Vyfotit etiketu", "text.viewfinder") { cameraMode = "label" }
+                                Button { open(.scanner) } label: {
+                                    Label("Naskenovat čárový kód", systemImage: "barcode.viewfinder").font(.headline)
+                                        .frame(maxWidth: .infinity).padding(.vertical, 10)
+                                }
+                                .glassButton(prominent: true)
+                                photoButton("Vyfotit jídlo", "camera.fill") { open(.food) }
+                                photoButton("Vyfotit etiketu", "text.viewfinder") { open(.label) }
                             }
                             PhotosPicker(selection: $pickerItem, matching: .images) {
                                 Label("Vybrat z fotek", systemImage: "photo.on.rectangle").font(.headline)
@@ -1388,7 +1514,7 @@ struct ComposePanel: View {
                             .glassButton()
                         }
                     }
-                    Text("Vyfoť talíř a AI ho rozloží na položky. U etikety přečte hodnoty na 100 g.")
+                    Text("Kód najde hodnoty výrobce v databázi hned. Když ho nezná, vyfoť etiketu a AI přečte hodnoty na 100 g. Talíř AI rozloží na položky.")
                         .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 default:
                     if saved.isEmpty {
@@ -1435,14 +1561,15 @@ struct ComposePanel: View {
         VStack(spacing: 14) {
             Spacer()
             ProgressView().controlSize(.large)
-            Text("Počítám…").font(.headline).foregroundStyle(.secondary)
+            Text((lastRequest["kind"] as? String) == "barcode" ? "Hledám produkt…" : "Počítám…").font(.headline).foregroundStyle(.secondary)
             Spacer()
         }
         .frame(maxWidth: .infinity)
     }
 
     private var failure: some View {
-        VStack(spacing: 16) {
+        if notFound { return AnyView(missing) }
+        return AnyView(VStack(spacing: 16) {
             Spacer()
             Image(systemName: offline ? "wifi.slash" : "exclamationmark.triangle").font(.system(size: 34)).foregroundStyle(.secondary)
             Text(offline ? "Jsi offline. AI potřebuje internet." : errorText)
@@ -1453,6 +1580,32 @@ struct ComposePanel: View {
                     Button("Zapsat ručně") { withAnimation(.snappy) { stage = .manual } }.glassButton()
                 }
             }
+            Spacer()
+        })
+    }
+
+    /// Kód není v databázi: rovnou nabídnout foto etikety nebo talíře.
+    private var missing: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            Image(systemName: "barcode").font(.system(size: 34)).foregroundStyle(.secondary)
+            Text(errorText).font(.headline).multilineTextAlignment(.center)
+            Text("Vyfoť etiketu s výživovými údaji a AI je přečte. Nebo vyfoť rovnou talíř.")
+                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 24)
+            GlassGroup(spacing: 10) {
+                VStack(spacing: 10) {
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button { open(.label) } label: {
+                            Label("Vyfotit etiketu", systemImage: "text.viewfinder").font(.headline)
+                                .frame(maxWidth: .infinity).padding(.vertical, 8)
+                        }
+                        .glassButton(prominent: true)
+                        photoButton("Vyfotit jídlo", "camera.fill") { open(.food) }
+                    }
+                    Button("Zapsat ručně") { withAnimation(.snappy) { stage = .manual } }.glassButton()
+                }
+            }
+            .padding(.horizontal, 20)
             Spacer()
         }
     }

@@ -125,14 +125,15 @@ const fileToBase64 = (file: Blob) => new Promise<string>((resolve, reject) => {
   reader.readAsDataURL(file);
 });
 
-// 1024 px stačí: méně dat přes mobilní síť a méně obrazových tokenů. Etiketa s drobným písmem má vyšší kvalitu.
+// 1024 px stačí na talíř: méně dat a méně obrazových tokenů. Etiketa s drobným písmem jde v 1600 px, ať AI přečte čísla.
 const MAX_EDGE = 1024;
+const LABEL_EDGE = 1600;
 
 const prepareImage = async (file: File, mode: "food" | "label") => {
   try {
     const bitmap = await createImageBitmap(file);
     const longest = Math.max(bitmap.width, bitmap.height);
-    const scale = Math.min(1, MAX_EDGE / longest);
+    const scale = Math.min(1, (mode === "label" ? LABEL_EDGE : MAX_EDGE) / longest);
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
@@ -156,4 +157,23 @@ export async function analyzeFood(text: string, options?: AnalysisOptions) {
 export async function analyzeFoodPhoto(file: File, mode: "food" | "label", options?: AnalysisOptions) {
   const image = await prepareImage(file, mode);
   return requestAnalysis({ image, mode }, options);
+}
+
+export class NotFoundError extends Error {}
+
+/** Čárový kód → položka z Open Food Facts (přes /api/barcode). Neznámý kód hodí NotFoundError. */
+export async function lookupBarcode(code: string): Promise<AnalysisResult> {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    throw new OfflineError("Jsi offline. Hledání kódu potřebuje internet.");
+  }
+  let response: Response;
+  try {
+    response = await fetch(`/api/barcode?code=${encodeURIComponent(code)}`);
+  } catch {
+    throw new OfflineError("Spojení se nepovedlo. Zkontroluj internet.");
+  }
+  const data = await response.json().catch(() => null) as { item?: ApiItem; comment?: string; error?: string; notFound?: boolean } | null;
+  if (response.status === 404 || data?.notFound) throw new NotFoundError(data?.error || "Tenhle kód databáze nezná.");
+  if (!response.ok || !data?.item) throw new Error(data?.error || "Kód se nepodařilo dohledat.");
+  return { items: [toAnalyzedItem(data.item)], comment: data.comment || "" };
 }

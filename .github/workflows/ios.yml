@@ -76,7 +76,7 @@ jobs:
           xcrun simctl launch --terminate-running-process "$DEV" app.eternity.widgetpreview -glass
           sleep 6
           xcrun simctl io "$DEV" screenshot shots/widgets-glass.png
-          for k in home newFood compose composeResult meal grams goals; do
+          for k in home newFood compose composeFoto composeMissing composeResult meal grams goals; do
             xcrun simctl launch --terminate-running-process "$DEV" app.eternity.kcal -nativeDemo $k
             sleep 16
             xcrun simctl io "$DEV" screenshot "shots/$k.png"
