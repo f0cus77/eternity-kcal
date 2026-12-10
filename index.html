@@ -30,7 +30,8 @@
         root.className = "dark";
         var intro = true;
         try { intro = sessionStorage.getItem("eternity:intro-shown") !== "1"; } catch (e) {}
-        if (!intro || matchMedia("(prefers-reduced-motion: reduce)").matches) root.classList.add("no-splash");
+        // iOS appka s nativním maskotem má vlastní spouštěcí obrazovku
+        if (!intro || window.__nativeMascot || matchMedia("(prefers-reduced-motion: reduce)").matches) root.classList.add("no-splash");
       })();
     </script>
     <style>

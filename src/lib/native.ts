@@ -141,7 +141,8 @@ export async function nativeGrams(source: PortionSource, amount: number, actionL
 // vrstvě WKWebView, takže scrollují s obsahem. Web je jen zneviditelní (zůstávají v layoutu) a klepnutí
 // z nativního tlačítka přepošle na původní element. V prohlížeči se nic z toho nespouští.
 
-let glassVisible = true;
+// schované, dokud appka neřekne jinak (jinak by sklo na okamžik prosvitlo přes úvod)
+let glassVisible = false;
 let lastSent = "";
 let scheduled = 0;
 
@@ -395,3 +396,6 @@ export function onNativeMascot(event: "mascotTap" | "mascotIntroDone", handler: 
   const handle = Native.addListener(event, handler);
   return () => { handle.then((h) => h.remove()).catch(() => undefined); };
 }
+
+/** iOS build s nativním maskotem: appka sama kreslí maskota i spouštěcí obrazovku. */
+export const hasNativeMascot = () => typeof window !== "undefined" && (window as { __nativeMascot?: boolean }).__nativeMascot === true;

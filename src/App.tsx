@@ -5,7 +5,7 @@ import AddFoodModal from "@/components/AddFoodModal";
 import { MascotIntro } from "@/components/Mascot";
 import MealDetailModal from "@/components/MealDetailModal";
 import UpdatePrompt from "@/components/UpdatePrompt";
-import { isNative, nativeCompose, nativeMealDetail, onQuickLog, setGlassVisible, startNativeAnalysis, startNativeGlass } from "@/lib/native";
+import { hasNativeMascot, isNative, nativeCompose, nativeMealDetail, onQuickLog, setGlassVisible, startNativeAnalysis, startNativeGlass } from "@/lib/native";
 import { mealName } from "@/components/MealCard";
 import { useTheme } from "@/hooks/useTheme";
 import { dateKey } from "@/lib/format";
@@ -125,7 +125,8 @@ export default function App() {
         onCopyToToday={copyToToday}
       />
 
-      <AnimatePresence>{intro && <MascotIntro key="intro" />}</AnimatePresence>
+      {/* iOS appka s nativním maskotem má vlastní úvod (maskot na krytu, pak dopluje do docku) */}
+      <AnimatePresence>{intro && !hasNativeMascot() && <MascotIntro key="intro" />}</AnimatePresence>
 
       <UpdatePrompt />
     </>

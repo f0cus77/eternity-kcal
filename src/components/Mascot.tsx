@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, use
 import { motion, useReducedMotion } from "framer-motion";
 
 import { registerBlob, squash, type Mood } from "@/lib/blob";
-import { isNative, onNativeMascot, syncNativeMascot } from "@/lib/native";
+import { hasNativeMascot, isNative, onNativeMascot, syncNativeMascot } from "@/lib/native";
 import { attachSplash, splash } from "@/lib/splash";
 
 export type MascotState = Mood;
@@ -174,7 +174,7 @@ function safeTop() {
 export function MascotDock(props: MascotDockProps) {
   // iOS appka kreslí maskota nativně (SwiftUI, sklo, morph do okna); web jen posílá stav.
   // Starší build nativního maskota nemá → web kreslí svého jako dřív.
-  const [mode, setMode] = useState<"pending" | "native" | "web">(isNative() ? "pending" : "web");
+  const [mode, setMode] = useState<"pending" | "native" | "web">(hasNativeMascot() ? "native" : isNative() ? "pending" : "web");
   const { mood, hidden, fedPulse, eyeTarget, intro = false } = props;
   const handlers = useRef(props);
   handlers.current = props;

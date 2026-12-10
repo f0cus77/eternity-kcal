@@ -26,6 +26,19 @@ final class EternityBridgeViewController: CAPBridgeViewController {
             scrollView.bounces = true
             scrollView.alwaysBounceVertical = true
         }
+        // web pozná, že maskota (i spouštěcí obrazovku) kreslí appka: nezobrazí svůj statický splash ani úvod
+        webView?.configuration.userContentController.addUserScript(
+            WKUserScript(source: "window.__nativeMascot = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+
+    private var booted = false
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        // maskot naskočí hned po spuštění a překryje načítání webu
+        guard !booted, view.bounds.width > 0, view.window != nil else { return }
+        booted = true
+        native.mascotDock(in: view)?.startBoot()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -69,20 +82,24 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "setMascot", returnType: CAPPluginReturnPromise)
     ]
 
-    /// nativní maskot v docku (vznikne při prvním setMascot z webu)
+    /// nativní maskot v docku (vznikne hned po spuštění, nebo při prvním setMascot z webu)
     var mascot: MascotDock?
+
+    func mascotDock(in view: UIView) -> MascotDock? {
+        if let mascot { return mascot }
+        let dock = MascotDock(in: view, webView: bridge?.webView)
+        dock.onTap = { [weak self] in self?.notifyListeners("mascotTap", data: [:]) }
+        dock.onIntroDone = { [weak self] in self?.notifyListeners("mascotIntroDone", data: [:]) }
+        mascot = dock
+        return dock
+    }
 
     /// Web posílá stav maskota: nálada, schovaný pod stránkou, úvod, kam koukat (souřadnice dokumentu), počet jídel.
     @objc func setMascot(_ call: CAPPluginCall) {
         let params = Self.params(of: call)
         DispatchQueue.main.async {
             guard let vc = self.bridge?.viewController else { return call.resolve() }
-            if self.mascot == nil {
-                let dock = MascotDock(in: vc.view, webView: self.bridge?.webView)
-                dock.onTap = { [weak self] in self?.notifyListeners("mascotTap", data: [:]) }
-                dock.onIntroDone = { [weak self] in self?.notifyListeners("mascotIntroDone", data: [:]) }
-                self.mascot = dock
-            }
+            _ = self.mascotDock(in: vc.view)
             var eye: CGRect?
             if let e = params["eye"] as? [String: Any] {
                 eye = CGRect(x: P.num(e, "x") ?? 0, y: P.num(e, "y") ?? 0, width: P.num(e, "w") ?? 0, height: P.num(e, "h") ?? 0)
@@ -2070,11 +2087,10 @@ struct MascotFrame {
     var eyeX: Double = 0
     var eyeY: Double = 0
     var mood: MascotMood = .calm
-    // želé pohyb těla (squash): měřítko, posun (podíl výšky) a natočení
-    var sx: Double = 1
-    var sy: Double = 1
-    var ty: Double = 0
-    var rot: Double = 0
+    /// celá deformace těla kolem středu (squash, natažení, náklon, velikost) v bodech těla.
+    /// Jde přímo do tvaru skla, takže sklo jede s tělem (systémové sklo nesleduje transformace vrstvy).
+    var shape: CGAffineTransform = .identity
+    var haloScale: Double = 1
 }
 
 final class MascotModel: ObservableObject {
@@ -2086,6 +2102,7 @@ struct BlobShape: Shape {
     var t: Double
     var amp: Double
     var seed: Double
+    var transform: CGAffineTransform = .identity
 
     func path(in rect: CGRect) -> Path {
         let n = 14
@@ -2105,7 +2122,8 @@ struct BlobShape: Shape {
             wave += sin(5 * th - t * 1.21 + s * 3.1) * 0.06
             wave += sin(t * 1.43 + s * 2.3 + Double(i) * 2.9) * 0.08
             let r = 46 * breathe * (1 + amp * wave)
-            pts.append(CGPoint(x: cx + cos(th) * r * scale, y: cy + sin(th) * r * scale))
+            let local = CGPoint(x: cos(th) * r * scale, y: sin(th) * r * scale).applying(transform)
+            pts.append(CGPoint(x: cx + local.x, y: cy + local.y))
         }
         var path = Path()
         path.move(to: pts[0])
@@ -2155,7 +2173,7 @@ struct MascotHalo: View {
                 .init(color: color.opacity(0), location: 1),
             ], center: .center, startRadius: 0, endRadius: side * 0.5 * 0.93))
             .frame(width: side, height: side)
-            .scaleEffect(1 + 0.05 * pulse)
+            .scaleEffect((1 + 0.05 * pulse) * frame.haloScale)
             .opacity(1 - 0.22 * pulse)
             .allowsHitTesting(false)
     }
@@ -2166,54 +2184,65 @@ struct MascotBodyArt: View {
     let frame: MascotFrame
     /// šířka maskota (výška = šířka · 196/210 jako na webu)
     let size: CGFloat
-    var glass = false
+    var glass = true
 
     var body: some View {
         let h = size * 196 / 210
-        let shape = BlobShape(t: frame.t, amp: frame.amp, seed: frame.seed)
         let u = h / 100
         let c = frame.clock
+        let a = frame.shape
+        // deformace kolem středu těla (transformEffect počítá od levého horního rohu)
+        let centered = CGAffineTransform(translationX: -size / 2, y: -h / 2)
+            .concatenating(a)
+            .concatenating(CGAffineTransform(translationX: size / 2, y: h / 2))
         return ZStack {
-            ZStack {
-                colors(c)
-                    .opacity(glass ? 0.88 : 1)
-                // duhový odlesk vlevo dole (v chybě zhasne)
-                RadialGradient(colors: [MascotPalette.iri.opacity(0.5), MascotPalette.iri.opacity(0)],
-                               center: UnitPoint(x: 0.06, y: 0.64), startRadius: 0, endRadius: h * 0.5)
-                    .opacity(frame.mood == .error ? 0 : 1)
-                // teplé jádro
-                RadialGradient(stops: [.init(color: MascotPalette.core.opacity(0.38), location: 0),
-                                       .init(color: MascotPalette.core.opacity(0.18), location: 0.6),
-                                       .init(color: MascotPalette.core.opacity(0), location: 1)],
-                               center: UnitPoint(x: 0.44, y: 0.56), startRadius: 0, endRadius: h * 0.52)
-                // rozmazaný barevný okraj uvnitř obrysu
-                shape.stroke(LinearGradient(stops: [.init(color: Color(hex: 0xfff4ec), location: 0),
-                                                   .init(color: MascotPalette.rim, location: 0.55),
-                                                   .init(color: MascotPalette.rim2, location: 1)],
-                                            startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 6 * u)
-                    .blur(radius: 1.8 * u)
-                // horní lesk
-                RadialGradient(stops: [.init(color: .white.opacity(0.7), location: 0),
-                                       .init(color: .white.opacity(0.18), location: 0.55),
-                                       .init(color: .white.opacity(0), location: 1)],
-                               center: UnitPoint(x: 0.46, y: 0.12), startRadius: 0, endRadius: h * 0.42)
-                // ostré světýlko
-                Ellipse().fill(Color.white.opacity(0.72))
-                    .frame(width: 11 * u, height: 5.2 * u)
-                    .rotationEffect(.degrees(-30))
-                    .offset(x: -19 * u, y: -25 * u)
+            // skutečné Liquid Glass ve tvaru už zdeformovaného těla: láme, co je pod maskotem
+            if glass {
+                Color.clear
+                    .frame(width: size, height: h)
+                    .modifier(BlobGlass(shape: BlobShape(t: frame.t, amp: frame.amp, seed: frame.seed, transform: a), on: true))
             }
-            .frame(width: h, height: h)
-            .clipShape(shape)
-            .modifier(BlobGlass(shape: shape, on: glass))
+            ZStack {
+                ZStack {
+                    colors(c)
+                        .opacity(glass ? 0.62 : 1)
+                    // duhový odlesk vlevo dole (v chybě zhasne)
+                    RadialGradient(colors: [MascotPalette.iri.opacity(0.5), MascotPalette.iri.opacity(0)],
+                                   center: UnitPoint(x: 0.06, y: 0.64), startRadius: 0, endRadius: h * 0.5)
+                        .opacity(frame.mood == .error ? 0 : 1)
+                    // teplé jádro
+                    RadialGradient(stops: [.init(color: MascotPalette.core.opacity(0.38), location: 0),
+                                           .init(color: MascotPalette.core.opacity(0.18), location: 0.6),
+                                           .init(color: MascotPalette.core.opacity(0), location: 1)],
+                                   center: UnitPoint(x: 0.44, y: 0.56), startRadius: 0, endRadius: h * 0.52)
+                    // rozmazaný barevný okraj uvnitř obrysu
+                    BlobShape(t: frame.t, amp: frame.amp, seed: frame.seed)
+                        .stroke(LinearGradient(stops: [.init(color: Color(hex: 0xfff4ec), location: 0),
+                                                       .init(color: MascotPalette.rim, location: 0.55),
+                                                       .init(color: MascotPalette.rim2, location: 1)],
+                                                startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 6 * u)
+                        .blur(radius: 1.8 * u)
+                    // horní lesk
+                    RadialGradient(stops: [.init(color: .white.opacity(0.7), location: 0),
+                                           .init(color: .white.opacity(0.18), location: 0.55),
+                                           .init(color: .white.opacity(0), location: 1)],
+                                   center: UnitPoint(x: 0.46, y: 0.12), startRadius: 0, endRadius: h * 0.42)
+                    // ostré světýlko
+                    Ellipse().fill(Color.white.opacity(0.72))
+                        .frame(width: 11 * u, height: 5.2 * u)
+                        .rotationEffect(.degrees(-30))
+                        .offset(x: -19 * u, y: -25 * u)
+                }
+                .frame(width: h, height: h)
+                .clipShape(BlobShape(t: frame.t, amp: frame.amp, seed: frame.seed))
 
-            MascotEyes(frame: frame, width: size * 0.62)
-                .offset(x: frame.eyeX * 0.09 * size * 0.62, y: frame.eyeY * 0.07 * size * 0.62)
+                MascotEyes(frame: frame, width: size * 0.62)
+                    .offset(x: frame.eyeX * 0.09 * size * 0.62, y: frame.eyeY * 0.07 * size * 0.62)
+            }
+            .frame(width: size, height: h)
+            .transformEffect(centered)
         }
         .frame(width: size, height: h)
-        .scaleEffect(x: frame.sx, y: frame.sy)
-        .rotationEffect(.degrees(frame.rot))
-        .offset(y: frame.ty * h)
         .allowsHitTesting(false)
     }
 
@@ -2383,7 +2412,7 @@ final class MascotContainer: UIView {
 /// Dock s maskotem nad webem. Fyzika „ve vodě“ převzatá z webu: táhne se za prstem se zpožděním,
 /// natahuje se ve směru pohybu, po puštění pluje, odrazí se od okrajů a vlnovkou připlave zpátky.
 final class MascotDock: NSObject {
-    static let box: CGFloat = 200
+    static let box: CGFloat = 420
     private static let half: CGFloat = 40
     private static let introScale: CGFloat = 190 / 78
     private static let introHold = 0.65
@@ -2417,7 +2446,10 @@ final class MascotDock: NSObject {
     private var phase: Phase = .home
     private var x: CGFloat = 0, y: CGFloat = 0, vx: CGFloat = 0, vy: CGFloat = 0
     private var scale: CGFloat = 1, vs: CGFloat = 0
-    private var appear: CGFloat = 1, appearV: CGFloat = 0
+    private var appear: CGFloat = 1, appearV: CGFloat = 0, appearTarget: CGFloat = 1
+    private var tilt = 0.0
+    private var booting = false
+    private var cover: UIView?
     private var introT = 0.0, homeT = 0.0, clock = 0.0
     private var tx: CGFloat = 0, ty: CGFloat = 0
     private var grab = CGPoint.zero, start = CGPoint.zero
@@ -2476,10 +2508,57 @@ final class MascotDock: NSObject {
         if newMood == .success && previous != .success {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in self?.squash(.hop) }
         }
-        if intro && !introSeen { startIntro() }
+        if booting {
+            releaseBoot()
+        } else if intro && !introSeen {
+            startIntro()
+        } else if intro && phase != .intro && phase != .fly {
+            // web po znovunačtení čeká na konec úvodu, který už proběhl
+            onIntroDone?()
+        }
         introSeen = introSeen || intro
         setHidden(newHidden)
         if !hidden && !morphing { flushFeed() }
+    }
+
+    /// Hned po spuštění appky: maskot uprostřed na tmavém krytu, než se načte web.
+    func startBoot() {
+        guard let parent else { return }
+        let cover = UIView(frame: parent.bounds)
+        cover.backgroundColor = UIColor(red: 0x13 / 255.0, green: 0x12 / 255.0, blue: 0x17 / 255.0, alpha: 1)
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        parent.insertSubview(cover, belowSubview: container)
+        self.cover = cover
+        booting = true
+        introSeen = true
+        phase = .intro
+        x = 0; y = parent.bounds.midY - homePoint().y; vx = 0; vy = 0
+        scale = Self.introScale; vs = 0; introT = 0
+        place()
+        // pojistka: když web do 10 s neodpoví, kryt stejně zmizí
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.releaseBoot() }
+    }
+
+    /// Web je připravený: kryt se rozplyne a maskot hned dopluje do docku.
+    func releaseBoot() {
+        guard booting else { return }
+        booting = false
+        if let parent, let cover {
+            parent.bringSubviewToFront(cover)
+            parent.bringSubviewToFront(container)
+        }
+        introT = max(introT, Self.introHold - 0.1)
+        if reduce {
+            phase = .home; x = 0; y = 0; scale = 1
+            place()
+            onIntroDone?()
+        }
+        UIView.animate(withDuration: 0.38, delay: 0.04, options: [.curveEaseOut]) {
+            self.cover?.alpha = 0
+        } completion: { _ in
+            self.cover?.removeFromSuperview()
+            self.cover = nil
+        }
     }
 
     private func startIntro() {
@@ -2496,9 +2575,9 @@ final class MascotDock: NSObject {
         hidden = value
         if value {
             phase = .home; x = 0; y = 0; vx = 0; vy = 0; homeT = 0; held = false
+            appearTarget = 0.55
             UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseIn, .beginFromCurrentState]) {
                 self.container.alpha = 0
-                self.container.transform = CGAffineTransform(scaleX: 0.55, y: 0.55)
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { [weak self] in
                 if self?.hidden == true { self?.paused = true }
@@ -2506,7 +2585,7 @@ final class MascotDock: NSObject {
         } else {
             paused = false
             guard !morphing else { return }
-            appear = 0.55; appearV = 0
+            appear = 0.55; appearV = 0; appearTarget = 1
             UIView.animate(withDuration: 0.18, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
                 self.container.alpha = 1
             }
@@ -2545,7 +2624,7 @@ final class MascotDock: NSObject {
         guard !hidden else { return }
         paused = false
         container.alpha = 1
-        container.transform = .identity
+        appear = 1; appearV = 0; appearTarget = 1
         if pendingFeed { flushFeed() } else { squash(.settle) }
     }
 
@@ -2679,7 +2758,7 @@ final class MascotDock: NSObject {
         if !reduce { physics(dt) }
         homeT = phase == .home ? homeT + dt : 0
         // znovu ukázaný maskot pruží z 0,55 do plné velikosti
-        appearV += (-(appear - 1) * 300 - appearV * 22) * CGFloat(dt)
+        appearV += (-(appear - appearTarget) * 300 - appearV * 22) * CGFloat(dt)
         appear += appearV * CGFloat(dt)
         place()
         render(dt, now: now)
@@ -2689,8 +2768,10 @@ final class MascotDock: NSObject {
         let dt = CGFloat(dtD)
         switch phase {
         case .intro:
+            // drží se uprostřed obrazovky (i když se mezitím ustálí safe area)
+            if let parent { y = parent.bounds.midY - homePoint().y }
             introT += dtD
-            if introT >= Self.introHold { phase = .fly }
+            if introT >= Self.introHold && !booting { phase = .fly }
         case .fly:
             let K: CGFloat = 240, C: CGFloat = 30
             vx += (-x * K - vx * C) * dt
@@ -2770,12 +2851,8 @@ final class MascotDock: NSObject {
         let ramp = min(1, homeT / 1.2)
         let ease = ramp * ramp * (3 - 2 * ramp)
         let bob = atHome && !reduce ? CGFloat(sin(clock * 1.7) * 3 * ease) : 0
-        let tilt = atHome ? sin(clock * 1.15) * 2.5 * ease : max(-14, min(14, Double(vx) / 90))
+        tilt = atHome ? sin(clock * 1.15) * 2.5 * ease : max(-14, min(14, Double(vx) / 90))
         container.center = CGPoint(x: home.x + x, y: home.y + y + bob)
-        guard !hidden || morphing else { return }
-        let e = strain
-        let m = CGAffineTransform(a: 1 + e.xx, b: e.xy, c: e.xy, d: 1 + e.yy, tx: 0, ty: 0)
-        container.transform = m.scaledBy(x: scale * appear, y: scale * appear).rotated(by: CGFloat(tilt * .pi / 180))
     }
 
     private func render(_ dt: Double, now: CFTimeInterval) {
@@ -2808,8 +2885,18 @@ final class MascotDock: NSObject {
         f.eyeX += (look.0 - f.eyeX) * k
         f.eyeY += (look.1 - f.eyeY) * k
         f.mood = shown
-        let s = squashFrame(now)
-        f.sx = s.sx; f.sy = s.sy; f.ty = s.ty; f.rot = s.rot
+        // deformace: squash (uvnitř) → želé natažení → velikost a náklon (vně), jako vnořené transformace na webu
+        let q = squashFrame(now)
+        let bodyHeight = 78.0 * 196 / 210
+        let squashT = CGAffineTransform(scaleX: q.sx, y: q.sy)
+            .concatenating(CGAffineTransform(rotationAngle: q.rot * .pi / 180))
+            .concatenating(CGAffineTransform(translationX: 0, y: q.ty * bodyHeight))
+        let e = strain
+        let strainT = CGAffineTransform(a: 1 + e.xx, b: e.xy, c: e.xy, d: 1 + e.yy, tx: 0, ty: 0)
+        let k = scale * appear
+        let outer = CGAffineTransform(scaleX: k, y: k).concatenating(CGAffineTransform(rotationAngle: tilt * .pi / 180))
+        f.shape = squashT.concatenating(strainT).concatenating(outer)
+        f.haloScale = Double(k)
         model.frame = f
     }
 }
