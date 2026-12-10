@@ -34,11 +34,25 @@ struct Gallery: View {
                     tile(small: true) { ProgressSmallView(snap: nil) }
                     Spacer()
                 }
+                Text("Čirý vzhled plochy (přibližně)").font(.caption).foregroundStyle(.white.opacity(0.7)).padding(.top, 12)
+                HStack(spacing: 16) {
+                    glassTile(small: true) { ProgressSmallView(snap: typical) }
+                    glassTile(small: true) { QuickSmallView() }
+                }
+                glassTile(small: false) { QuickMediumView() }
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 60)
         }
-        .background(LinearGradient(colors: [Color(red: 0.25, green: 0.22, blue: 0.32), Color(red: 0.10, green: 0.12, blue: 0.2)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+        .background(LinearGradient(colors: [Color(red: 0.95, green: 0.45, blue: 0.35), Color(red: 0.55, green: 0.25, blue: 0.75), Color(red: 0.12, green: 0.2, blue: 0.5)], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea())
+    }
+
+    private func glassTile<Content: View>(small: Bool, @ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .foregroundStyle(.white)
+            .padding(16)
+            .frame(width: small ? 170 : 356, height: 170)
+            .clearGlass(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
     private func tile<Content: View>(small: Bool, @ViewBuilder _ content: () -> Content) -> some View {

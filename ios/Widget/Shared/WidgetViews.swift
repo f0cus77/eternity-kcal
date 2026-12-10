@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 // Widgety Eternity: tiché, tmavé, bez barevného akcentu. Podpis = dvojitý kroužek (venku kcal, uvnitř bílkoviny).
 
@@ -20,6 +21,17 @@ struct TodaySnapshot: Codable {
         copy.kcal = 0
         copy.protein = 0
         return copy
+    }
+}
+
+extension View {
+    /// Čiré Liquid Glass (iOS 26+) – ve widgetu i v náhledu; starší iOS dostane jemnou výplň s hranou.
+    @ViewBuilder func clearGlass<S: InsettableShape>(_ shape: S) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.clear, in: shape)
+        } else {
+            self.background(WTheme.tile, in: shape).overlay { shape.strokeBorder(Color.white.opacity(0.08)) }
+        }
     }
 }
 
@@ -46,13 +58,13 @@ struct Rings: View {
 
     var body: some View {
         ZStack {
-            ring(progress: kcal, color: .white, inset: 0)
-            ring(progress: protein, color: .white.opacity(0.55), inset: line + 4)
+            ring(progress: kcal, color: .white, inset: 0, accent: true)
+            ring(progress: protein, color: .white.opacity(0.55), inset: line + 4, accent: false)
         }
         .frame(width: size, height: size)
     }
 
-    private func ring(progress: Double, color: Color, inset: CGFloat) -> some View {
+    private func ring(progress: Double, color: Color, inset: CGFloat, accent: Bool) -> some View {
         ZStack {
             Circle().stroke(WTheme.track, lineWidth: line)
             if progress > 0.005 {
@@ -60,6 +72,7 @@ struct Rings: View {
                     .trim(from: 0, to: min(1, progress))
                     .stroke(color, style: StrokeStyle(lineWidth: line, lineCap: .round))
                     .rotationEffect(.degrees(-90))
+                    .widgetAccentable(accent)
             }
         }
         .padding(inset + line / 2)
@@ -79,6 +92,7 @@ struct ProgressSmallView: View {
                     VStack(spacing: 0) {
                         Text(czNumber(abs(left)))
                             .font(.system(size: 17, weight: .bold, design: .rounded))
+                            .widgetAccentable()
                             .monospacedDigit()
                             .minimumScaleFactor(0.6)
                             .lineLimit(1)
@@ -113,6 +127,7 @@ struct ProgressMediumView: View {
                     VStack(spacing: 0) {
                         Text(czNumber(abs(s.kcalGoal - s.kcal)))
                             .font(.system(size: 18, weight: .bold, design: .rounded))
+                            .widgetAccentable()
                             .monospacedDigit()
                             .minimumScaleFactor(0.6)
                             .lineLimit(1)
@@ -155,6 +170,7 @@ struct Bar: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(WTheme.track)
                     Capsule().fill(color).frame(width: max(8, geo.size.width * min(1, value / max(1, goal))))
+                        .widgetAccentable(title == "Kalorie")
                 }
             }
             .frame(height: 8)
@@ -199,12 +215,11 @@ struct QuickMediumView: View {
                 ForEach(QuickMode.allCases, id: \.self) { mode in
                     Link(destination: mode.url) {
                         VStack(spacing: 8) {
-                            Image(systemName: mode.icon).font(.system(size: 22, weight: .semibold))
+                            Image(systemName: mode.icon).font(.system(size: 22, weight: .semibold)).widgetAccentable()
                             Text(mode.title).font(.system(size: 13, weight: .semibold))
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(WTheme.tile, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.08)) }
+                        .clearGlass(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     }
                 }
             }
@@ -217,9 +232,9 @@ struct QuickSmallView: View {
         VStack(alignment: .leading, spacing: 0) {
             Image(systemName: "plus")
                 .font(.system(size: 22, weight: .semibold))
+                .widgetAccentable()
                 .frame(width: 46, height: 46)
-                .background(WTheme.tile, in: Circle())
-                .overlay { Circle().strokeBorder(Color.white.opacity(0.08)) }
+                .clearGlass(Circle())
             Spacer(minLength: 0)
             Text("Zapsat jídlo").font(.system(size: 16, weight: .bold))
             Text("text, foto nebo etiketa")
