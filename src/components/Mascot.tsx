@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, use
 import { motion, useReducedMotion } from "framer-motion";
 
 import { registerBlob, squash, type Mood } from "@/lib/blob";
+import { isNative, onNativeMascot, syncNativeMascot } from "@/lib/native";
 import { attachSplash, splash } from "@/lib/splash";
 
 export type MascotState = Mood;
@@ -170,7 +171,44 @@ function safeTop() {
  * táhne se za prstem se zpožděním, natahuje se ve směru pohybu, po puštění pluje setrvačností,
  * odrazí se od okrajů a pak vlnovkou připlave zpátky do docku. V docku se jemně vznáší.
  */
-export function MascotDock({ mood, hidden, onOpen, fedPulse, eyeTarget, intro = false, onIntroDone, morph = false }: MascotDockProps) {
+export function MascotDock(props: MascotDockProps) {
+  // iOS appka kreslí maskota nativně (SwiftUI, sklo, morph do okna); web jen posílá stav.
+  // Starší build nativního maskota nemá → web kreslí svého jako dřív.
+  const [mode, setMode] = useState<"pending" | "native" | "web">(isNative() ? "pending" : "web");
+  const { mood, hidden, fedPulse, eyeTarget, intro = false } = props;
+  const handlers = useRef(props);
+  handlers.current = props;
+
+  useEffect(() => {
+    if (mode === "web") return;
+    const eyeEl = eyeTarget ? document.querySelector<HTMLElement>(eyeTarget) : null;
+    const r = eyeEl?.getBoundingClientRect();
+    const eye = r && r.width > 0 ? { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height } : undefined;
+    let alive = true;
+    syncNativeMascot({ mood, hidden, intro, eye, feed: fedPulse }).then((ok) => {
+      if (alive && mode === "pending") setMode(ok ? "native" : "web");
+    });
+    return () => { alive = false; };
+  }, [mode, mood, hidden, fedPulse, eyeTarget, intro]);
+
+  useEffect(() => {
+    if (mode !== "native") return;
+    const offTap = onNativeMascot("mascotTap", () => { if (!handlers.current.hidden) handlers.current.onOpen(); });
+    const offIntro = onNativeMascot("mascotIntroDone", () => handlers.current.onIntroDone?.());
+    return () => { offTap(); offIntro(); };
+  }, [mode]);
+
+  if (mode === "web") return <WebMascotDock {...props} />;
+  // prázdná kotva zůstává: podle ní nativní sklo ví, kde maskot sedí
+  return (
+    <div className="dock-layer">
+      <div className="dock-scrim" />
+      <div className="dock-anchor" aria-hidden="true" />
+    </div>
+  );
+}
+
+function WebMascotDock({ mood, hidden, onOpen, fedPulse, eyeTarget, intro = false, onIntroDone, morph = false }: MascotDockProps) {
   const pendingFeed = useRef(false);
   const wasMorph = useRef(morph);
   // po morfu zpět do maskota se dock ukáže okamžitě (bez prolínání) – jinak by na chvíli

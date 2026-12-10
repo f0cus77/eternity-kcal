@@ -22,7 +22,11 @@ interface EternityNativePlugin {
   addListener(event: "quickLog", handler: (data: { mode: QuickLogMode }) => void): Promise<PluginListenerHandle>;
   syncToday(options: TodaySync): Promise<{ shared?: boolean }>;
   setGlass(options: { items: GlassItem[]; visible: boolean; dark: boolean; dock?: Rect }): Promise<void>;
+  setMascot(options: MascotSync): Promise<void>;
+  addListener(event: "mascotTap" | "mascotIntroDone", handler: () => void): Promise<PluginListenerHandle>;
 }
+
+export type MascotSync = { mood: string; hidden: boolean; intro: boolean; eye?: Rect; feed: number };
 
 type Rect = { x: number; y: number; w: number; h: number };
 type GlassItem = Rect & { id: string; kind: string; label?: string; sub?: string; icon?: string; on?: boolean };
@@ -377,4 +381,17 @@ export async function nativeNewFood(): Promise<{ name: string; unit: "grams" | "
   if (result.cancelled || typeof result.name !== "string" || !result.name.trim()) return null;
   const n = (key: string) => (typeof result[key] === "number" ? (result[key] as number) : 0);
   return { name: result.name.trim(), unit: result.unit === "serving" ? "serving" : "grams", servingGrams: n("servingGrams"), protein: n("protein"), kcal: n("kcal"), carbs: n("carbs"), fat: n("fat") };
+}
+
+
+/** Nativní maskot (iOS appka od verze s nativním maskotem). false = starší build, web kreslí svého. */
+export async function syncNativeMascot(state: MascotSync): Promise<boolean> {
+  if (!isNative()) return false;
+  try { await Native.setMascot(state); return true; } catch { return false; }
+}
+
+export function onNativeMascot(event: "mascotTap" | "mascotIntroDone", handler: () => void): () => void {
+  if (!isNative()) return () => undefined;
+  const handle = Native.addListener(event, handler);
+  return () => { handle.then((h) => h.remove()).catch(() => undefined); };
 }
