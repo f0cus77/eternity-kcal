@@ -28,7 +28,7 @@ final class EternityBridgeViewController: CAPBridgeViewController {
         }
         // web pozná, že maskota (i spouštěcí obrazovku) kreslí appka: nezobrazí svůj statický splash ani úvod
         webView?.configuration.userContentController.addUserScript(
-            WKUserScript(source: "window.__nativeMascot = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            WKUserScript(source: "window.__nativeMascot = true; window.__nativeLists = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
 
     private var booted = false
@@ -79,8 +79,34 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "setGlass", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "analysisResult", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncToday", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "setMascot", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "setMascot", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setLists", returnType: CAPPluginReturnPromise)
     ]
+
+    lazy var listLayer = ListLayer { [weak self] list, id, action in
+        self?.notifyListeners("listAction", data: ["list": list, "id": id, "action": action])
+    }
+
+    /// Web posílá seznamy Dnes a Rychle zapsat: místo v dokumentu (x, y, w, h) a řádky.
+    @objc func setLists(_ call: CAPPluginCall) {
+        let params = Self.params(of: call)
+        let visible = (params["visible"] as? Bool) ?? true
+        let lists: [NativeListSpec] = ((params["lists"] as? [Any]) ?? []).compactMap { raw in
+            guard let d = raw as? [String: Any], let id = d["id"] as? String else { return nil }
+            let rows: [NativeRow] = ((d["rows"] as? [Any]) ?? []).compactMap { r in
+                guard let r = r as? [String: Any], let rid = r["id"] as? String else { return nil }
+                return NativeRow(id: rid, title: r["title"] as? String ?? "", subtitle: r["subtitle"] as? String ?? "",
+                                 badge: r["badge"] as? String ?? "–", trailing: r["trailing"] as? String)
+            }
+            let frame = CGRect(x: P.num(d, "x") ?? 0, y: P.num(d, "y") ?? 0, width: P.num(d, "w") ?? 0, height: P.num(d, "h") ?? 0)
+            return NativeListSpec(id: id, frame: frame, rows: rows)
+        }
+        DispatchQueue.main.async {
+            guard let webView = self.bridge?.webView else { return call.resolve() }
+            self.listLayer.update(lists: lists, visible: visible, in: webView)
+            call.resolve()
+        }
+    }
 
     /// nativní maskot v docku (vznikne hned po spuštění, nebo při prvním setMascot z webu)
     var mascot: MascotDock?
@@ -2898,5 +2924,186 @@ final class MascotDock: NSObject {
         f.shape = squashT.concatenating(strainT).concatenating(outer)
         f.haloScale = Double(size)
         model.frame = f
+    }
+}
+
+// MARK: - Nativní seznamy Dnes a Rychle zapsat
+// Web místo řádků nechá prázdné místo (výška = počet řádků × 66 bodů) a pošle data řádků.
+// Tady se na to místo ve scrollu WKWebView posadí skutečný SwiftUI List: swipe akce, kontextové
+// menu a haptika jako v Apple Music. Akce jdou zpátky na web, který dál ukládá.
+
+struct NativeRow: Equatable, Identifiable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let badge: String
+    let trailing: String?
+}
+
+struct NativeListSpec: Equatable {
+    let id: String
+    let frame: CGRect
+    let rows: [NativeRow]
+}
+
+struct NativeListView: View {
+    let spec: NativeListSpec
+    let act: (String, String) -> Void
+    static let rowHeight: CGFloat = 66
+
+    private var isToday: Bool { spec.id == "today" }
+    private let magenta = Color(hex: 0xda3dc0)
+    private let blue = Color(hex: 0x335fcf)
+
+    var body: some View {
+        List {
+            ForEach(spec.rows) { row in
+                rowView(row)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparatorTint(Color.white.opacity(0.1))
+                    .listRowSeparator(row.id == spec.rows.first?.id ? .hidden : .visible, edges: .top)
+                    .alignmentGuide(.listRowSeparatorLeading) { _ in 58 }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) { trailingActions(row) }
+                    .swipeActions(edge: .leading, allowsFullSwipe: true) { leadingActions(row) }
+                    .contextMenu { menu(row) }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollDisabled(true)
+        .contentMargins(.vertical, 0, for: .scrollContent)
+        .environment(\.defaultMinListRowHeight, Self.rowHeight)
+        .environment(\.locale, Locale(identifier: "cs_CZ"))
+    }
+
+    private func send(_ row: NativeRow, _ action: String, haptic: String = "medium") {
+        Haptics.play(haptic)
+        act(row.id, action)
+    }
+
+    private func rowView(_ row: NativeRow) -> some View {
+        HStack(spacing: 12) {
+            // bílkoviny na místě obalu alba
+            VStack(spacing: 0) {
+                Text(row.badge).font(.system(size: 15, weight: .bold, design: .rounded)).monospacedDigit()
+                    .minimumScaleFactor(0.7).lineLimit(1)
+                Text("g").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+            }
+            .frame(width: 46, height: 46)
+            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white.opacity(0.07)))
+            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
+            .accessibilityLabel("\(row.badge) gramů bílkovin")
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.title).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                Text(row.subtitle).font(.system(size: 13)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if let trailing = row.trailing {
+                Text(trailing).font(.system(size: 13)).foregroundStyle(.secondary).monospacedDigit()
+            }
+            if !isToday {
+                Button { send(row, "log") } label: {
+                    Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).frame(width: 36, height: 36)
+                }
+                .buttonStyle(.borderless)
+                .modifier(CircleGlass())
+                .accessibilityLabel("Zapsat \(row.title)")
+            }
+            Menu { menu(row) } label: {
+                Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold))
+                    .frame(width: 34, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel("Další akce")
+        }
+        .padding(.leading, 0)
+        .frame(height: Self.rowHeight)
+        .contentShape(Rectangle())
+        .onTapGesture { send(row, isToday ? "open" : "amount", haptic: "light") }
+        .foregroundStyle(.white)
+    }
+
+    @ViewBuilder private func trailingActions(_ row: NativeRow) -> some View {
+        if isToday {
+            Button(role: .destructive) { send(row, "delete", haptic: "medium") } label: { Label("Smazat", systemImage: "trash") }
+        } else {
+            Button { send(row, "amount", haptic: "light") } label: { Label("Množství", systemImage: "slider.horizontal.3") }.tint(blue)
+        }
+    }
+
+    @ViewBuilder private func leadingActions(_ row: NativeRow) -> some View {
+        if isToday {
+            Button { send(row, "repeat", haptic: "success") } label: { Label("Znovu", systemImage: "arrow.clockwise") }.tint(magenta)
+            Button { send(row, "saveFood", haptic: "success") } label: { Label("Uložit", systemImage: "bookmark") }.tint(blue)
+        } else {
+            Button { send(row, "log", haptic: "success") } label: { Label("Zapsat", systemImage: "plus") }.tint(magenta)
+        }
+    }
+
+    @ViewBuilder private func menu(_ row: NativeRow) -> some View {
+        if isToday {
+            Button { send(row, "open", haptic: "light") } label: { Label("Upravit", systemImage: "pencil") }
+            Button { send(row, "repeat", haptic: "success") } label: { Label("Zapsat znovu", systemImage: "arrow.clockwise") }
+            Button { send(row, "saveFood", haptic: "success") } label: { Label("Uložit do Mých jídel", systemImage: "bookmark") }
+            Divider()
+            Button(role: .destructive) { send(row, "delete") } label: { Label("Smazat", systemImage: "trash") }
+        } else {
+            Button { send(row, "log", haptic: "success") } label: { Label("Zapsat", systemImage: "plus") }
+            Button { send(row, "amount", haptic: "light") } label: { Label("Změnit množství", systemImage: "slider.horizontal.3") }
+        }
+    }
+}
+
+/// Kulaté skleněné tlačítko (iOS 26), jinak jemný obrys.
+struct CircleGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.clear.interactive(), in: .circle)
+        } else {
+            content.overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+        }
+    }
+}
+
+final class ListLayer {
+    private var hosts: [String: UIHostingController<NativeListView>] = [:]
+    private var specs: [String: NativeListSpec] = [:]
+    private let onAction: (String, String, String) -> Void
+
+    init(onAction: @escaping (String, String, String) -> Void) {
+        self.onAction = onAction
+    }
+
+    func update(lists: [NativeListSpec], visible: Bool, in webView: WKWebView) {
+        let scrollView = webView.scrollView
+        let ids = Set(lists.map(\.id))
+        for (id, host) in hosts where !ids.contains(id) {
+            host.view.removeFromSuperview()
+            hosts[id] = nil
+            specs[id] = nil
+        }
+        for spec in lists {
+            let act: (String, String) -> Void = { [weak self] row, action in self?.onAction(spec.id, row, action) }
+            if let host = hosts[spec.id] {
+                if specs[spec.id] != spec { host.rootView = NativeListView(spec: spec, act: act) }
+            } else {
+                let host = UIHostingController(rootView: NativeListView(spec: spec, act: act))
+                host.safeAreaRegions = []
+                host.view.backgroundColor = .clear
+                host.overrideUserInterfaceStyle = .dark
+                scrollView.addSubview(host.view)
+                hosts[spec.id] = host
+            }
+            hosts[spec.id]?.view.frame = spec.frame
+            specs[spec.id] = spec
+        }
+        for host in hosts.values {
+            let alpha: CGFloat = visible ? 1 : 0
+            if host.view.alpha != alpha { UIView.animate(withDuration: 0.18) { host.view.alpha = alpha } }
+            host.view.isUserInteractionEnabled = visible
+        }
     }
 }

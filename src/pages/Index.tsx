@@ -7,11 +7,12 @@ import GoalsSheet from "@/components/GoalsSheet";
 import GramPicker, { amountLabel } from "@/components/GramPicker";
 import LiquidBar from "@/components/LiquidBar";
 import { MascotDock, type MascotState } from "@/components/Mascot";
-import MealCard from "@/components/MealCard";
+import MealCard, { mealName } from "@/components/MealCard";
 import RollingNumber from "@/components/RollingNumber";
 import UndoToast, { type Notice } from "@/components/UndoToast";
 import WeightSheet from "@/components/WeightSheet";
-import { haptic, isNative, nativeGoals, nativeGrams, nativeSteps, nativeWeight, syncNativeToday } from "@/lib/native";
+import { haptic, hasNativeLists, isNative, NATIVE_ROW_HEIGHT, nativeGoals, nativeGrams, nativeSteps, nativeWeight, setNativeList, syncNativeToday } from "@/lib/native";
+import { generateId } from "@/lib/generate-id";
 import { MiniStrip } from "@/components/WeekStrip";
 import type { Theme } from "@/hooks/useTheme";
 import { useUserSettings } from "@/hooks/useUserSettings";
@@ -137,9 +138,75 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
   };
 
   const undo = () => {
-    if (notice) removeMeal(notice.id);
+    if (notice?.restore) onSaveMeal(notice.restore as MealEntry);
+    else if (notice) removeMeal(notice.id);
     setNotice(null);
   };
+
+  const flash = (next: Notice) => {
+    setNotice(next);
+    window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setNotice(null), 4200);
+  };
+
+  // ── iOS appka: řádky Dnes a Rychle zapsat kreslí nativní List (swipe akce, menu) ──
+  const nativeLists = hasNativeLists();
+  const addCustomFood = useNutritionStore((state) => state.addCustomFood);
+  const listActions = useRef<{ today: (id: string, action: string) => void; quick: (id: string, action: string) => void }>({ today: () => {}, quick: () => {} });
+  listActions.current.today = (id, action) => {
+    const meal = dayMeals.find((entry) => entry.id === id);
+    if (!meal) return;
+    if (action === "open") onOpenMeal(meal);
+    else if (action === "delete") {
+      removeMeal(meal.id);
+      flash({ text: `${mealName(meal)}. Smazáno.`, id: `del-${meal.id}`, restore: meal });
+    } else if (action === "repeat") {
+      const copy: MealEntry = { ...meal, id: generateId(), date: todayKey, timestamp: Date.now(), items: meal.items.map((item) => ({ ...item, id: generateId() })) };
+      onSaveMeal(copy);
+      flash({ text: `${mealName(meal)}. Zapsáno znovu.`, id: copy.id });
+    } else if (action === "saveFood") {
+      const grams = meal.items.reduce((sum, item) => sum + (item.grams ?? 0), 0);
+      addCustomFood({
+        id: generateId(), name: mealName(meal), macrosPerServing: meal.total,
+        unit: grams > 0 ? "grams" : "serving", servingGrams: grams > 0 ? Math.round(grams) : undefined, maxServings: grams > 0 ? undefined : 4,
+      });
+      setNotice(null);
+    }
+  };
+  listActions.current.quick = (id, action) => {
+    const source = quick.find((entry) => entry.key === id);
+    if (!source) return;
+    if (action === "log") logQuick(source);
+    else if (action === "amount") openNativeQuick(source);
+  };
+  const time = (timestamp: number) => new Date(timestamp).toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" });
+  const todayRows = useMemo(() => dayMeals.map((meal) => {
+    const grams = meal.items.reduce((sum, item) => sum + (item.grams ?? 0), 0);
+    const ml = meal.items.reduce((sum, item) => sum + (item.ml ?? 0), 0);
+    const protein = meal.total.protein;
+    return {
+      id: meal.id, title: mealName(meal), trailing: time(meal.timestamp),
+      badge: protein > 0 ? formatNumber(protein, protein >= 100 ? 0 : 1) : "–",
+      subtitle: `${grams > 0 ? `${formatNumber(grams, 0)} g · ` : ""}${ml > 0 ? `${formatNumber(ml, 0)} ml · ` : ""}${formatNumber(meal.total.kcal, 0)} kcal`,
+    };
+  }), [dayMeals]);
+  const quickRows = useMemo(() => quick.map((source) => {
+    const amount = amounts[source.key] ?? source.defaultAmount;
+    const preview = macrosFor(source, amount);
+    return {
+      id: source.key, title: source.name,
+      badge: preview.protein > 0 ? formatNumber(preview.protein, preview.protein >= 100 ? 0 : 1) : "–",
+      subtitle: `${amountLabel(source, amount)} · ${formatNumber(preview.kcal, 0)} kcal`,
+    };
+  }), [quick, amounts]);
+  useEffect(() => {
+    if (!nativeLists) return;
+    return setNativeList("today", todayRows, (id, action) => listActions.current.today(id, action));
+  }, [nativeLists, todayRows]);
+  useEffect(() => {
+    if (!nativeLists) return;
+    return setNativeList("quick", quickRows, (id, action) => listActions.current.quick(id, action));
+  }, [nativeLists, quickRows]);
 
   const weighed = (kg: number) => {
     const series = trendSeries(readWeightLog());
@@ -252,16 +319,21 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
 
         <section className="zone" aria-labelledby="today-title">
           <h2 className="zone-title" id="today-title">Dnes {dayMeals.length > 0 && <small>{dayMeals.length}</small>}</h2>
-          <div className="rows">
-            {dayMeals.length
-              ? dayMeals.map((meal) => <MealCard key={meal.id} meal={meal} onClick={() => onOpenMeal(meal)} />)
-              : <p className="quiet">Zatím nic zapsaného.</p>}
-          </div>
+          {nativeLists && dayMeals.length > 0
+            ? <div className="native-list" data-native-list="today" style={{ height: dayMeals.length * NATIVE_ROW_HEIGHT }} />
+            : (
+              <div className="rows">
+                {dayMeals.length
+                  ? dayMeals.map((meal) => <MealCard key={meal.id} meal={meal} onClick={() => onOpenMeal(meal)} />)
+                  : <p className="quiet">Zatím nic zapsaného.</p>}
+              </div>
+            )}
         </section>
 
         {quick.length > 0 && (
           <section className="zone" aria-labelledby="quick-title">
             <h2 className="zone-title" id="quick-title">Rychle zapsat</h2>
+            {nativeLists ? <div className="native-list" data-native-list="quick" style={{ height: quick.length * NATIVE_ROW_HEIGHT }} /> : (
             <div className="rows">
               {quick.map((source) => {
                 const isOpen = openQuick === source.key;
@@ -290,6 +362,7 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
                 );
               })}
             </div>
+            )}
           </section>
         )}
 

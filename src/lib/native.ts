@@ -23,6 +23,8 @@ interface EternityNativePlugin {
   syncToday(options: TodaySync): Promise<{ shared?: boolean }>;
   setGlass(options: { items: GlassItem[]; visible: boolean; dark: boolean; dock?: Rect }): Promise<void>;
   setMascot(options: MascotSync): Promise<void>;
+  setLists(options: { lists: (Rect & { id: string; rows: ListRow[] })[]; visible: boolean }): Promise<void>;
+  addListener(event: "listAction", handler: (data: { list: string; id: string; action: string }) => void): Promise<PluginListenerHandle>;
   addListener(event: "mascotTap" | "mascotIntroDone", handler: () => void): Promise<PluginListenerHandle>;
 }
 
@@ -165,9 +167,41 @@ const syncGlass = () => {
   const dr = dockEl?.getBoundingClientRect();
   const payload = { items: collectGlass(), visible: glassVisible, dark: dark(), dock: dr ? { x: dr.left, y: dr.top, w: dr.width, h: dr.height } : undefined };
   const json = JSON.stringify(payload);
+  syncLists();
   if (json === lastSent) return;
   lastSent = json;
   Native.setGlass(payload).catch(() => undefined);
+};
+
+// ── Nativní seznamy Dnes a Rychle zapsat (swipe akce jako v Apple Music) ──
+export type ListRow = { id: string; title: string; subtitle: string; badge: string; trailing?: string };
+export const NATIVE_ROW_HEIGHT = 66;
+const nativeLists = new Map<string, { rows: ListRow[]; onAction: (id: string, action: string) => void }>();
+let lastLists = "";
+
+/** iOS build s nativními seznamy (appka si je kreslí sama). */
+export const hasNativeLists = () => typeof window !== "undefined" && (window as { __nativeLists?: boolean }).__nativeLists === true;
+
+/** Zaregistruje řádky seznamu; web na jeho místě nechá prázdný blok s data-native-list. Vrací úklid. */
+export function setNativeList(id: string, rows: ListRow[], onAction: (id: string, action: string) => void): () => void {
+  nativeLists.set(id, { rows, onAction });
+  scheduleGlass();
+  return () => { nativeLists.delete(id); scheduleGlass(); };
+}
+
+const syncLists = () => {
+  if (!hasNativeLists()) return;
+  const lists = [...nativeLists.entries()].flatMap(([id, { rows }]) => {
+    const el = document.querySelector<HTMLElement>(`[data-native-list="${id}"]`);
+    if (!el || !rows.length || el.closest("[inert]")) return [];
+    const r = el.getBoundingClientRect();
+    return [{ id, rows, x: Math.round(r.left + window.scrollX), y: Math.round(r.top + window.scrollY), w: Math.round(r.width), h: Math.round(r.height) }];
+  });
+  const payload = { lists, visible: glassVisible };
+  const json = JSON.stringify(payload);
+  if (json === lastLists) return;
+  lastLists = json;
+  Native.setLists(payload).catch(() => undefined);
 };
 
 const scheduleGlass = () => { if (!scheduled) scheduled = window.requestAnimationFrame(syncGlass); };
@@ -196,6 +230,7 @@ export function startNativeGlass(): () => void {
   };
   document.addEventListener("click", feel, true);
   document.addEventListener("change", feel, true);
+  const listTap = Native.addListener("listAction", ({ list, id, action }) => nativeLists.get(list)?.onAction(id, action));
   const tap = Native.addListener("glassTap", ({ id }) => {
     document.querySelector<HTMLElement>(`[data-glass="${CSS.escape(id)}"]`)?.click();
   });
@@ -206,6 +241,7 @@ export function startNativeGlass(): () => void {
     document.removeEventListener("click", feel, true);
     document.removeEventListener("change", feel, true);
     tap.then((h) => h.remove()).catch(() => undefined);
+    listTap.then((h) => h.remove()).catch(() => undefined);
   };
 }
 

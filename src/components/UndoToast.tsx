@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Undo2 } from "lucide-react";
 
-export interface Notice { text: string; id: string }
+/** id = zapsané jídlo, které Vrátit smaže; restore = smazané jídlo, které Vrátit vrátí */
+export interface Notice { text: string; id: string; restore?: unknown }
 
 /** Potvrzení akce s tlačítkem Vrátit (zápis jídla, nový cíl). */
 export default function UndoToast({ notice, onUndo }: { notice: Notice | null; onUndo: () => void }) {
