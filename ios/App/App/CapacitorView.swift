@@ -33,7 +33,9 @@ final class EternityBridgeViewController: CAPBridgeViewController {
             let kind = args[index + 1]
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
                 guard let self else { return }
-                if kind != "home" {
+                if kind == "underMascot" {
+                    self.native.glassLayer.alignForDemo()
+                } else if kind != "home" {
                     let shown = kind == "composeResult" ? "compose" : kind
                     self.native.show(kind: shown, params: EternityNativePlugin.demoParams(kind), dark: true, from: self) { _ in }
                 }
@@ -94,7 +96,7 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    private lazy var glassLayer = GlassLayer { [weak self] id in
+    lazy var glassLayer = GlassLayer { [weak self] id in
         Haptics.play("light")
         self?.notifyListeners("glassTap", data: ["id": id])
     }
@@ -885,6 +887,8 @@ struct GlassItemView: View {
         .modifier(GlassShape(radius: radius, on: item.on))
         .sensoryFeedback(.selection, trigger: item.on)
         .accessibilityLabel(item.label ?? item.id)
+        // bez bezpečných okrajů: jinak iOS u spodní hrany posune obsah nahoru a vrátí ho až po klepnutí
+        .ignoresSafeArea()
     }
 }
 
@@ -903,9 +907,20 @@ struct GlassShape: ViewModifier {
     }
 }
 
+/// Obal skleněného tlačítka: klepnutí ve výřezu pro maskota propustí dál do webu (na maskota).
+final class GlassContainer: UIView {
+    var hole: CGRect?
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        if let hole, UIBezierPath(ovalIn: hole).contains(point) { return false }
+        return super.point(inside: point, with: event)
+    }
+}
+
 /// Spravuje skleněná tlačítka ve scrollView webu: scrollují s obsahem bez zpoždění, sklo láme skutečný obsah pod nimi.
 final class GlassLayer: NSObject {
     private var hosts: [String: UIHostingController<GlassItemView>] = [:]
+    private var boxes: [String: GlassContainer] = [:]
     private var items: [String: GlassItem] = [:]
     private let onTap: (String) -> Void
     private var dock: CGRect?
@@ -923,14 +938,15 @@ final class GlassLayer: NSObject {
         self.visible = visible
         let scrollView = webView.scrollView
         if observation == nil {
-            // u maskota (dole uprostřed) sklo schovat, ať ho tlačítka při scrollu nepřekrývají
+            // u maskota (dole uprostřed) do skla vyříznout kruh, ať ho tlačítka při scrollu nepřekrývají
             observation = scrollView.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in
                 DispatchQueue.main.async { self?.applyVisibility() }
             }
         }
         let ids = Set(newItems.map(\.id))
-        for (id, host) in hosts where !ids.contains(id) {
-            host.view.removeFromSuperview()
+        for (id, _) in hosts where !ids.contains(id) {
+            boxes[id]?.removeFromSuperview()
+            boxes[id] = nil
             hosts[id] = nil
             items[id] = nil
         }
@@ -940,30 +956,68 @@ final class GlassLayer: NSObject {
                 if items[item.id] != item { host.rootView = GlassItemView(item: item, tap: tap) }
             } else {
                 let host = UIHostingController(rootView: GlassItemView(item: item, tap: tap))
+                host.safeAreaRegions = []
                 host.view.backgroundColor = UIColor.clear
-                scrollView.addSubview(host.view)
+                let box = GlassContainer()
+                box.backgroundColor = UIColor.clear
+                host.view.frame = box.bounds
+                host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                box.addSubview(host.view)
+                scrollView.addSubview(box)
                 hosts[item.id] = host
+                boxes[item.id] = box
             }
             hosts[item.id]?.overrideUserInterfaceStyle = dark ? .dark : .light
-            hosts[item.id]?.view.frame = item.frame
+            boxes[item.id]?.frame = item.frame
             items[item.id] = item
         }
         applyVisibility()
     }
 
+    /// Jen screenshoty: posune stránku tak, aby tlačítko Týden stálo pod maskotem.
+    func alignForDemo() {
+        guard let webView, let dock, let item = items.values.first(where: { $0.label == "Týden" }) else { return }
+        let scrollView = webView.scrollView
+        let maxY = scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom
+        let y = min(max(item.frame.midY - dock.midY, -scrollView.adjustedContentInset.top), maxY)
+        scrollView.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+        applyVisibility()
+    }
+
     private func applyVisibility() {
         guard let webView else { return }
-        for (id, host) in hosts {
-            var show = visible
+        for (id, box) in boxes {
+            let show = visible
+            // Tlačítko pod maskotem se neschovává: dostane masku s kruhovým výřezem, maskot zůstane vidět nad ním.
+            var mask: CAShapeLayer?
             if show, let dock, let item = items[id] {
                 let onScreen = webView.scrollView.convert(item.frame, to: webView)
-                if onScreen.insetBy(dx: -6, dy: -6).intersects(dock) { show = false }
+                let hole = dock.insetBy(dx: 2, dy: 2)
+                if onScreen.intersects(hole) {
+                    let local = hole.offsetBy(dx: -onScreen.minX, dy: -onScreen.minY)
+                    let path = UIBezierPath(rect: CGRect(origin: .zero, size: item.frame.size).insetBy(dx: -40, dy: -40))
+                    path.append(UIBezierPath(ovalIn: local))
+                    let layer = CAShapeLayer()
+                    layer.path = path.cgPath
+                    layer.fillRule = .evenOdd
+                    mask = layer
+                    box.hole = local
+                } else {
+                    box.hole = nil
+                }
+            } else {
+                box.hole = nil
             }
+            // maska bez implicitní animace, ať výřez při scrollu jede přesně s maskotem
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            box.layer.mask = mask
+            CATransaction.commit()
             let alpha: CGFloat = show ? 1 : 0
-            if host.view.alpha != alpha {
-                UIView.animate(withDuration: 0.18) { host.view.alpha = alpha }
+            if box.alpha != alpha {
+                UIView.animate(withDuration: 0.18) { box.alpha = alpha }
             }
-            host.view.isUserInteractionEnabled = show
+            box.isUserInteractionEnabled = show
         }
     }
 }
