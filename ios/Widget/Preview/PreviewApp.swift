@@ -17,8 +17,29 @@ struct Gallery: View {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: Date())
     }
 
+    private let glassOnly = ProcessInfo.processInfo.arguments.contains("-glass")
+
     var body: some View {
         ScrollView {
+            if glassOnly { glassSection.padding(.horizontal, 24).padding(.vertical, 60) } else { gallery }
+        }
+        .background(LinearGradient(colors: [Color(red: 0.95, green: 0.45, blue: 0.35), Color(red: 0.55, green: 0.25, blue: 0.75), Color(red: 0.12, green: 0.2, blue: 0.5)], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea())
+    }
+
+    private var glassSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Čirý vzhled plochy (přibližně)").font(.caption).foregroundStyle(.white.opacity(0.8))
+            HStack(spacing: 16) {
+                glassTile(small: true) { ProgressSmallView(snap: typical) }
+                glassTile(small: true) { QuickSmallView() }
+            }
+            glassTile(small: false) { ProgressMediumView(snap: typical) }
+            glassTile(small: false) { QuickMediumView() }
+        }
+    }
+
+    private var gallery: some View {
+        Group {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 16) {
                     tile(small: true) { ProgressSmallView(snap: typical) }
@@ -44,7 +65,6 @@ struct Gallery: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 60)
         }
-        .background(LinearGradient(colors: [Color(red: 0.95, green: 0.45, blue: 0.35), Color(red: 0.55, green: 0.25, blue: 0.75), Color(red: 0.12, green: 0.2, blue: 0.5)], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea())
     }
 
     private func glassTile<Content: View>(small: Bool, @ViewBuilder _ content: () -> Content) -> some View {
