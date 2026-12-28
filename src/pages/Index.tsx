@@ -10,8 +10,7 @@ import { MascotDock, type MascotState } from "@/components/Mascot";
 import MealCard, { mealName } from "@/components/MealCard";
 import RollingNumber from "@/components/RollingNumber";
 import UndoToast, { type Notice } from "@/components/UndoToast";
-import WeightSheet from "@/components/WeightSheet";
-import { haptic, hasNativeLists, isNative, NATIVE_ROW_HEIGHT, nativeGoals, nativeGrams, nativeSteps, nativeWeight, setNativeList, syncNativeReminders } from "@/lib/native";
+import { haptic, hasNativeLists, isNative, NATIVE_ROW_HEIGHT, nativeGoals, nativeGrams, nativeSteps, setNativeList, syncNativeReminders } from "@/lib/native";
 import { generateId } from "@/lib/generate-id";
 import { MiniStrip } from "@/components/WeekStrip";
 import type { Theme } from "@/hooks/useTheme";
@@ -19,12 +18,10 @@ import { useUserSettings } from "@/hooks/useUserSettings";
 import { useStorageError, useWeekData } from "@/hooks/useWeek";
 import { activityBonus, stepsKcal, strengthKcal } from "@/lib/activity";
 import { addDays, isoWeek, weekDays } from "@/lib/dates";
-import { formatDelta, formatKg, formatNumber } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import { itemFrom, macrosFor, mealFromItems, quickSources, sumMacros, type PortionSource } from "@/lib/portion";
-import { readWeightLog } from "@/lib/profile-storage";
 import { REVIEW_SEEN_KEY } from "@/lib/review";
 import { kv } from "@/lib/storage";
-import { trendAt, trendSeries } from "@/lib/trend";
 import { useNutritionStore } from "@/store/useNutritionStore";
 import { pickTreat } from "@/lib/treats";
 import type { CustomFood, MealEntry } from "@/types/nutrition";
@@ -58,11 +55,7 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
   const [notice, setNotice] = useState<Notice | null>(null);
   const noticeTimer = useRef(0);
   const [goalOpen, setGoalOpen] = useState(false);
-  const [weightOpen, setWeightOpen] = useState(false);
   const [stepsOpen, setStepsOpen] = useState(false);
-  // po zapsání váhy: na 3 s místo čipu věta s trendem
-  const [weighFlash, setWeighFlash] = useState<string | null>(null);
-  const flashTimer = useRef(0);
   const reduce = useReducedMotion();
   const storageError = useStorageError();
   // náhodné oblíbené jídlo pro hero; po každém zápisu (fedPulse) se vylosuje další
@@ -118,11 +111,6 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
     if (!result) return;
     setAmounts((current) => ({ ...current, [source.key]: result.amount }));
     if (result.log) await logQuick(source, result.amount);
-  };
-
-  const openWeight = () => {
-    if (!isNative()) return setWeightOpen(true);
-    nativeWeight().then((kg) => { if (kg !== null) weighed(kg); });
   };
 
   const openSteps = () => {
@@ -206,23 +194,10 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
     return setNativeList("quick", quickRows, (id, action) => listActions.current.quick(id, action));
   }, [nativeLists, quickRows]);
 
-  const weighed = (kg: number) => {
-    const series = trendSeries(readWeightLog());
-    const count = series.filter((point) => point.weight !== undefined).length;
-    const trend = series[series.length - 1]?.trend ?? kg;
-    const weekAgo = trendAt(series, addDays(todayKey, -7));
-    setWeighFlash(count >= 3
-      ? `Trend ${formatKg(trend)} kg${weekAgo !== null ? ` (${formatDelta(trend - weekAgo)} tento týden)` : ""}`
-      : `Zapsáno ${formatKg(kg)} kg. Trend od třetího vážení.`);
-    window.clearTimeout(flashTimer.current);
-    flashTimer.current = window.setTimeout(() => setWeighFlash(null), 3000);
-  };
-
   // pondělí: review minulého týdne je hotové (zmizí po otevření Týdne – příznak na ISO týden)
   const lastMonday = addDays(week.budget.monday, -7);
   const reviewWeek = isoWeek(lastMonday);
   const showReviewLine = now.getDay() === 1 && weekDays(lastMonday).some((key) => week.totals.has(key)) && kv.getItem(REVIEW_SEEN_KEY) !== reviewWeek;
-  const showWeighChip = !week.weighedToday && !weighFlash;
   const { remaining, recommended, days } = week.budget;
   const chipSpring = reduce ? { duration: 0 } : { type: "spring" as const, stiffness: 520, damping: 34 };
 
@@ -238,19 +213,9 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
 
         {storageError && <p className="inline-error" role="alert">Poslední změna se neuložila, úložiště prohlížeče je plné. Zapsané zůstane jen do zavření appky.</p>}
 
-        {(showWeighChip || weighFlash || showReviewLine) && (
+        {showReviewLine && (
           <div className="morning" aria-live="polite">
             <AnimatePresence mode="popLayout" initial={false}>
-              {showWeighChip && (
-                <motion.button key="weigh" type="button" className="morning__chip" data-glass="weigh" data-glass-kind="pill" data-glass-icon="scalemass" data-glass-label="Zvážit se" onClick={openWeight} initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={chipSpring}>
-                  <i aria-hidden="true" />Zvážit se
-                </motion.button>
-              )}
-              {weighFlash && (
-                <motion.p key="flash" className="morning__flash num" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={chipSpring}>
-                  <Check size={14} strokeWidth={3} aria-hidden="true" />{weighFlash}
-                </motion.p>
-              )}
               {showReviewLine && (
                 <motion.button key="review" type="button" className="morning__chip morning__chip--quiet" onClick={() => onOpenWeek("review")} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                   Review minulého týdne je hotové<ChevronRight size={14} aria-hidden="true" />
@@ -261,7 +226,7 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
         )}
 
         <section className="hero" aria-label="Dnešní bílkoviny a kalorie">
-          <h1 className="gt">{hero}</h1>
+          <h1>{hero}</h1>
           <div className="protein">
             <p className="protein__value" id="protein-value">
               <strong><RollingNumber value={totals.protein} delay={fedPulse ? 0.45 : 0} /></strong>
@@ -374,7 +339,6 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
         </button>
       </div>
       <GoalsSheet open={goalOpen} onClose={() => setGoalOpen(false)} />
-      <WeightSheet open={weightOpen} onClose={() => setWeightOpen(false)} onSaved={weighed} />
       <UndoToast notice={notice} onUndo={undo} />
 
       <MascotDock mood={mood} hidden={composerOpen} onOpen={onAddFood} fedPulse={fedPulse} eyeTarget={mood === "progress" && !intro ? "#protein-value" : undefined} intro={intro} onIntroDone={onIntroDone} morph={morph} />

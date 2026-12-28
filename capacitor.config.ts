@@ -6,14 +6,14 @@ const config: CapacitorConfig = {
   appId: 'app.eternity.kcal',
   appName: 'Eternity',
   webDir: 'dist',
-  backgroundColor: '#131217',
+  backgroundColor: '#08080a',
   server: {
     url: 'https://kcal-topaz.vercel.app',
     allowNavigation: ['kcal-topaz.vercel.app'],
   },
   ios: {
     contentInset: 'never',
-    backgroundColor: '#131217',
+    backgroundColor: '#08080a',
     allowsLinkPreview: false,
   },
   plugins: {

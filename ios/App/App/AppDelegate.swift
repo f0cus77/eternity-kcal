@@ -6,6 +6,10 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // klepnutí na připomínku „zapiš jídlo“ → otevře zápis
         UNUserNotificationCenter.current().delegate = NotificationRouter.shared
+        // nadpisy oken stejným písmem jako web (Outfit)
+        if let font = UIFont(name: "Outfit-Bold", size: 18) {
+            UINavigationBar.appearance().titleTextAttributes = [.font: font]
+        }
         return true
     }
 

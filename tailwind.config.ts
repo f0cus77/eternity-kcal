@@ -7,7 +7,7 @@ export default {
     extend: {
       fontFamily: {
         sans: ['Geist Sans', 'Helvetica Neue', 'Arial', 'sans-serif'],
-        display: ['Unbounded', 'Geist Sans', 'sans-serif'],
+        display: ['Outfit', 'Geist Sans', 'sans-serif'],
       },
       colors: {
         border: "hsl(var(--border))",

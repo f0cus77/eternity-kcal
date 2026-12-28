@@ -532,7 +532,7 @@ struct HeroNumber: View {
     var body: some View {
         VStack(spacing: 2) {
             Text(text)
-                .font(.system(size: 56, weight: .bold, design: .rounded))
+                .font(.custom("Outfit-Bold", size: 60, relativeTo: .largeTitle))
                 .monospacedDigit()
                 .contentTransition(.numericText(value: value))
                 .animation(.snappy(duration: 0.22), value: value)
@@ -1396,6 +1396,57 @@ func photoBase64(_ image: UIImage) -> String? {
 
 // MARK: - Zapsat jídlo
 
+/// Text / Foto / Uložená: systémový přepínač se skleněným jezdcem, jen vysoký 56 bodů a s ikonou.
+/// SwiftUI Picker výšku měnit neumí, UISegmentedControl ano.
+struct ModeSwitch: UIViewRepresentable {
+    @Binding var selection: Int
+    private static let height: CGFloat = 56
+    private static let items = [("Text", "pencil"), ("Foto", "camera.fill"), ("Uložená", "bookmark.fill")]
+
+    /// Segment umí jen text, nebo jen obrázek, proto se ikona s popiskem kreslí do jednoho obrázku.
+    private static func segment(_ title: String, _ icon: String) -> UIImage {
+        let font = UIFont(name: "Outfit-Bold", size: 17) ?? .systemFont(ofSize: 17, weight: .bold)
+        let text = NSAttributedString(string: title, attributes: [.font: font, .foregroundColor: UIColor.black])
+        let symbol = UIImage(systemName: icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)) ?? UIImage()
+        let textSize = text.size(), gap: CGFloat = 7
+        let size = CGSize(width: ceil(symbol.size.width + gap + textSize.width), height: ceil(max(symbol.size.height, textSize.height)))
+        let image = UIGraphicsImageRenderer(size: size).image { _ in
+            symbol.withTintColor(.black, renderingMode: .alwaysOriginal)
+                .draw(at: CGPoint(x: 0, y: (size.height - symbol.size.height) / 2))
+            text.draw(at: CGPoint(x: symbol.size.width + gap, y: (size.height - textSize.height) / 2))
+        }.withRenderingMode(.alwaysTemplate)
+        image.accessibilityLabel = title
+        return image
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UISegmentedControl {
+        let control = UISegmentedControl(items: Self.items.map { Self.segment($0.0, $0.1) })
+        control.selectedSegmentIndex = selection
+        control.accessibilityLabel = "Způsob zápisu"
+        control.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
+        return control
+    }
+
+    func updateUIView(_ control: UISegmentedControl, context: Context) {
+        context.coordinator.parent = self
+        if control.selectedSegmentIndex != selection { control.selectedSegmentIndex = selection }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UISegmentedControl, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? uiView.intrinsicContentSize.width, height: Self.height)
+    }
+
+    final class Coordinator: NSObject {
+        var parent: ModeSwitch
+        init(_ parent: ModeSwitch) { self.parent = parent }
+        @objc func changed(_ control: UISegmentedControl) {
+            withAnimation(.snappy) { parent.selection = control.selectedSegmentIndex }
+        }
+    }
+}
+
 struct ComposePanel: View {
     enum Stage { case input, loading, result, error, manual }
     enum Capture: String, Identifiable { case food, label, scanner; var id: String { rawValue } }
@@ -1542,12 +1593,7 @@ struct ComposePanel: View {
     private var input: some View {
         ScrollView {
             VStack(spacing: 18) {
-                Picker("Způsob zápisu", selection: $tab) {
-                    Text("Text").tag(0)
-                    Text("Foto").tag(1)
-                    Text("Uložená").tag(2)
-                }
-                .pickerStyle(.segmented)
+                ModeSwitch(selection: $tab)
                 .sensoryFeedback(.selection, trigger: tab)
 
                 switch tab {
@@ -1586,8 +1632,6 @@ struct ComposePanel: View {
                             .glassButton()
                         }
                     }
-                    Text("Kód najde hodnoty výrobce v databázi hned. Když ho nezná, vyfoť etiketu a AI přečte hodnoty na 100 g. Talíř AI rozloží na položky.")
-                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 default:
                     if saved.isEmpty {
                         Text("Zatím nemáš uložená jídla. Ulož si je z detailu jídla.")
@@ -2460,7 +2504,7 @@ final class MascotDock: NSObject {
     func startBoot() {
         guard let parent else { return }
         let cover = UIView(frame: parent.bounds)
-        cover.backgroundColor = UIColor(red: 0x13 / 255.0, green: 0x12 / 255.0, blue: 0x17 / 255.0, alpha: 1)
+        cover.backgroundColor = UIColor(red: 0x08 / 255.0, green: 0x08 / 255.0, blue: 0x0a / 255.0, alpha: 1)
         cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         parent.insertSubview(cover, belowSubview: container)
         self.cover = cover
@@ -2895,7 +2939,7 @@ struct NativeListView: View {
         HStack(spacing: 12) {
             // bílkoviny na místě obalu alba
             VStack(spacing: 0) {
-                Text(row.badge).font(.system(size: 15, weight: .bold, design: .rounded)).monospacedDigit()
+                Text(row.badge).font(.custom("Outfit-Bold", size: 15)).monospacedDigit()
                     .minimumScaleFactor(0.7).lineLimit(1)
                 Text("g").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
             }
