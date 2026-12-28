@@ -11,7 +11,7 @@ import MealCard, { mealName } from "@/components/MealCard";
 import RollingNumber from "@/components/RollingNumber";
 import UndoToast, { type Notice } from "@/components/UndoToast";
 import WeightSheet from "@/components/WeightSheet";
-import { haptic, hasNativeLists, isNative, NATIVE_ROW_HEIGHT, nativeGoals, nativeGrams, nativeSteps, nativeWeight, setNativeList, syncNativeToday } from "@/lib/native";
+import { haptic, hasNativeLists, isNative, NATIVE_ROW_HEIGHT, nativeGoals, nativeGrams, nativeSteps, nativeWeight, setNativeList, syncNativeReminders } from "@/lib/native";
 import { generateId } from "@/lib/generate-id";
 import { MiniStrip } from "@/components/WeekStrip";
 import type { Theme } from "@/hooks/useTheme";
@@ -86,11 +86,9 @@ export default function Index({ meals, customFoods, onSaveMeal, removeMeal, onOp
   // dnešní cíl = běžný den + trénink a kroky, pokud jsou dnes odškrtnuté
   const kcalGoal = settings.goals.kcal + activityBonus(todayActivity, weight);
   const kcalLeft = Math.round(kcalGoal - totals.kcal);
-  // iOS: dnešek pro widget na ploše a připomínky „zapiš jídlo“
+  // iOS: připomínky „zapiš jídlo“ se plánují podle posledního jídla
   const lastMealAt = dayMeals[0]?.timestamp;
-  useEffect(() => {
-    syncNativeToday({ date: todayKey, kcal: Math.round(totals.kcal), kcalGoal: Math.round(kcalGoal), protein: Math.round(totals.protein * 10) / 10, proteinGoal: goalProtein, lastMealAt });
-  }, [todayKey, totals.kcal, totals.protein, kcalGoal, goalProtein, lastMealAt]);
+  useEffect(() => { syncNativeReminders(lastMealAt); }, [todayKey, lastMealAt]);
 
   const mood: MascotState = proteinDone ? "success" : dayMeals.length ? "progress" : "calm";
 

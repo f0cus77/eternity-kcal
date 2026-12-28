@@ -4,7 +4,6 @@ import Capacitor
 import WebKit
 import PhotosUI
 import VisionKit
-import WidgetKit
 import UserNotifications
 
 // Eternity – nativní vrstva nad webem (hybrid).
@@ -78,7 +77,7 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "setBar", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setGlass", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "analysisResult", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "syncToday", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncReminders", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setMascot", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setLists", returnType: CAPPluginReturnPromise)
     ]
@@ -141,50 +140,24 @@ public class EternityNativePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     override public func load() {
-        // klepnutí na widget Rychle zapsat nebo na připomínku → web otevře okno Zapsat jídlo
+        // klepnutí na připomínku → web otevře okno Zapsat jídlo
         NotificationCenter.default.addObserver(forName: QuickLog.notification, object: nil, queue: .main) { [weak self] _ in
             self?.flushQuickLog()
         }
         flushQuickLog()
     }
 
-    private static var reportedWidget = false
-
-    /// Jednou za spuštění: appka nemá sdílený kontejner, takže widget Dnešek data neuvidí.
-    private func reportWidgetProblem() {
-        guard !Self.reportedWidget, let vc = bridge?.viewController else { return }
-        Self.reportedWidget = true
-        var top: UIViewController = vc
-        while let next = top.presentedViewController { top = next }
-        let alert = UIAlertController(
-            title: "Widget Dnešek nemá data",
-            message: "Podpis appky nedal sdílený kontejner (App Group), takže widget čísla neuvidí. Nahraj Eternity přes Impactor místo Sideloadly. \(SharedStore.status)",
-            preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        top.present(alert, animated: true)
-    }
-
     private func flushQuickLog() {
-        guard let mode = QuickLog.take() else { return }
-        notifyListeners("quickLog", data: ["mode": mode], retainUntilConsumed: true)
+        guard QuickLog.take() else { return }
+        notifyListeners("quickLog", data: [:], retainUntilConsumed: true)
     }
 
-    /// Web po každé změně pošle dnešní součty: zapíšou se pro widget a přeplánují se připomínky.
-    @objc func syncToday(_ call: CAPPluginCall) {
-        let params = Self.params(of: call)
-        let snapshot = TodaySnapshot(
-            date: params["date"] as? String ?? "",
-            kcal: P.num(params, "kcal") ?? 0, kcalGoal: P.num(params, "kcalGoal") ?? 0,
-            protein: P.num(params, "protein") ?? 0, proteinGoal: P.num(params, "proteinGoal") ?? 0,
-            updated: Date().timeIntervalSince1970)
-        let lastMeal = P.num(params, "lastMealAt").map { Date(timeIntervalSince1970: $0 / 1000) }
-        let remind = (params["reminders"] as? Bool) ?? true
+    /// Web po každé změně pošle čas posledního jídla a připomínky se podle něj přeplánují.
+    @objc func syncReminders(_ call: CAPPluginCall) {
+        let lastMeal = P.num(Self.params(of: call), "lastMealAt").map { Date(timeIntervalSince1970: $0 / 1000) }
         DispatchQueue.main.async {
-            let shared = SharedStore.save(snapshot)
-            if !shared { self.reportWidgetProblem() }
-            WidgetCenter.shared.reloadAllTimelines()
-            Reminders.reschedule(lastMeal: lastMeal, enabled: remind)
-            call.resolve(["shared": shared, "status": SharedStore.status])
+            Reminders.reschedule(lastMeal: lastMeal)
+            call.resolve()
         }
     }
 
@@ -1540,7 +1513,7 @@ struct ComposePanel: View {
                 }
             }
             .task {
-                // z widgetu nebo připomínky: rovnou text, foťák na jídlo, nebo skener etikety
+                // z připomínky: rovnou psaní
                 guard stage == .input, let start else { return }
                 switch start {
                 case "demo-foto": tab = 1; return
@@ -1549,13 +1522,10 @@ struct ComposePanel: View {
                     errorText = "Tenhle kód databáze nezná."; notFound = true; stage = .error; return
                 default: break
                 }
-                // počkat, až panel dojede, jinak iOS foťák neotevře
+                // počkat, až panel dojede
                 try? await Task.sleep(for: .milliseconds(700))
-                switch start {
-                case "photo": open(.food)
-                case "label": tab = 1; open(.scanner)
-                default: tab = 0; textFocused = true
-                }
+                tab = 0
+                textFocused = true
             }
             .onChange(of: pickerItem) { _, item in
                 guard let item else { return }
@@ -1950,79 +1920,21 @@ struct NewFoodPanel: View {
     }
 }
 
-// MARK: - Widgety, rychlý zápis a připomínky
+// MARK: - Připomínky
 
-/// Rychlý zápis z widgetu (eternity://log/text|photo|label) nebo z připomínky.
-/// Odkaz může přijít dřív, než naběhne web, proto se drží, dokud si ho plugin nevyzvedne.
+/// Klepnutí na připomínku. Může přijít dřív, než naběhne web, proto se drží, dokud si ho plugin nevyzvedne.
 enum QuickLog {
     static let notification = Notification.Name("EternityQuickLog")
-    private static var pending: String?
+    private static var pending = false
 
-    static func route(_ mode: String) {
-        pending = ["text", "photo", "label"].contains(mode) ? mode : "text"
+    static func route() {
+        pending = true
         NotificationCenter.default.post(name: notification, object: nil)
     }
 
-    static func take() -> String? {
-        defer { pending = nil }
+    static func take() -> Bool {
+        defer { pending = false }
         return pending
-    }
-
-    static func handle(url: URL) -> Bool {
-        guard url.scheme == "eternity" else { return false }
-        // eternity://open (kroužek Dnešek) jen otevře appku, zápis jen eternity://log/…
-        guard url.host == "log" else { return true }
-        route(url.pathComponents.dropFirst().first ?? "text")
-        return true
-    }
-}
-
-struct TodaySnapshot: Codable {
-    var date: String
-    var kcal: Double
-    var kcalGoal: Double
-    var protein: Double
-    var proteinGoal: Double
-    var updated: Double
-}
-
-/// Sdílený kontejner appky a widgetu. Sideloadly skupinu přejmenuje na group.app.eternity.kcal.<TÝM>,
-/// proto se skutečné jméno čte z vlastního podpisového profilu (appka i widget každý ze svého).
-enum SharedStore {
-    static let base = "group.app.eternity.kcal"
-    static let key = "today"
-
-    static var suite: String {
-        if let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
-           let data = try? Data(contentsOf: url),
-           let start = data.range(of: Data("<?xml".utf8)),
-           let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex),
-           let plist = try? PropertyListSerialization.propertyList(from: data.subdata(in: start.lowerBound..<end.upperBound), format: nil) as? [String: Any],
-           let ent = plist["Entitlements"] as? [String: Any],
-           let groups = ent["com.apple.security.application-groups"] as? [String],
-           // Impactor přidá i vlastní skupinu každého bundlu (…kcal.widget.TÝM); společná je ta nejkratší
-           let match = groups.filter({ $0.hasPrefix(base) }).min(by: { $0.count < $1.count }) {
-            return match
-        }
-        return base
-    }
-
-    /// Pro diagnostiku: skupina a jestli k ní iOS dal kontejner.
-    static var status: String {
-        let name = suite
-        let ok = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: name) != nil
-        return "\(name) · \(ok ? "kontejner OK" : "bez kontejneru")"
-    }
-
-    /// Vrací, jestli se zápis do sdíleného kontejneru povedl (bez App Group widget data neuvidí).
-    @discardableResult
-    static func save(_ snapshot: TodaySnapshot) -> Bool {
-        let name = suite
-        guard FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: name) != nil,
-              let defaults = UserDefaults(suiteName: name),
-              let data = try? JSONEncoder().encode(snapshot) else { return false }
-        defaults.set(data, forKey: key)
-        return true
     }
 }
 
@@ -2036,26 +1948,25 @@ enum Reminders {
     ]
     private static let prefix = "eternity.reminder."
 
-    static func reschedule(lastMeal: Date?, enabled: Bool) {
+    static func reschedule(lastMeal: Date?) {
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
             switch settings.authorizationStatus {
             case .notDetermined:
                 center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-                    if granted { schedule(center, lastMeal: lastMeal, enabled: enabled) }
+                    if granted { schedule(center, lastMeal: lastMeal) }
                 }
             case .denied:
                 return
             default:
-                schedule(center, lastMeal: lastMeal, enabled: enabled)
+                schedule(center, lastMeal: lastMeal)
             }
         }
     }
 
-    private static func schedule(_ center: UNUserNotificationCenter, lastMeal: Date?, enabled: Bool) {
+    private static func schedule(_ center: UNUserNotificationCenter, lastMeal: Date?) {
         center.getPendingNotificationRequests { pending in
             center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(prefix) })
-            guard enabled else { return }
             let calendar = Calendar.current
             let now = Date()
             for day in 0..<5 {
@@ -2068,7 +1979,6 @@ enum Reminders {
                     content.title = slot.title
                     content.body = slot.body
                     content.sound = .default
-                    content.userInfo = ["quickLog": "text"]
                     let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
                     let id = prefix + "\(parts.year ?? 0)-\(parts.month ?? 0)-\(parts.day ?? 0)-\(slot.hour)"
                     center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
@@ -2083,8 +1993,7 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationRouter()
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-        let mode = response.notification.request.content.userInfo["quickLog"] as? String ?? "text"
-        DispatchQueue.main.async { QuickLog.route(mode) }
+        DispatchQueue.main.async { QuickLog.route() }
         completionHandler()
     }
 

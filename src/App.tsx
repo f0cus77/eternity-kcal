@@ -76,11 +76,11 @@ export default function App() {
   const glassHidden = intro || composerShown || overlay !== null || selectedMeal !== null;
   useEffect(() => startNativeGlass(), []);
   useEffect(() => startNativeAnalysis(), []);
-  // widget Rychle zapsat / připomínka: rovnou nativní zápis (text, foťák na jídlo, foťák na etiketu)
-  useEffect(() => onQuickLog((mode) => {
+  // připomínka: rovnou nativní zápis
+  useEffect(() => onQuickLog(() => {
     setOverlay(null);
     setSelectedMeal(null);
-    nativeCompose(useNutritionStore.getState().customFoods, saveMeal, mode);
+    nativeCompose(useNutritionStore.getState().customFoods, saveMeal, "text");
   }), [saveMeal]);
   const openMeal = (meal: MealEntry) => {
     if (!isNative()) return setSelectedMeal(meal);

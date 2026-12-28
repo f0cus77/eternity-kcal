@@ -19,8 +19,8 @@ interface EternityNativePlugin {
   setBar(options: { visible: boolean; dark: boolean }): Promise<void>;
   addListener(event: "barTap", handler: (data: { id: "week" | "foods" }) => void): Promise<PluginListenerHandle>;
   addListener(event: "glassTap", handler: (data: { id: string }) => void): Promise<PluginListenerHandle>;
-  addListener(event: "quickLog", handler: (data: { mode: QuickLogMode }) => void): Promise<PluginListenerHandle>;
-  syncToday(options: TodaySync): Promise<{ shared?: boolean }>;
+  addListener(event: "quickLog", handler: () => void): Promise<PluginListenerHandle>;
+  syncReminders(options: { lastMealAt?: number }): Promise<void>;
   setGlass(options: { items: GlassItem[]; visible: boolean; dark: boolean; dock?: Rect }): Promise<void>;
   setMascot(options: MascotSync): Promise<void>;
   setLists(options: { lists: (Rect & { id: string; rows: ListRow[] })[]; visible: boolean }): Promise<void>;
@@ -317,7 +317,7 @@ type ComposeResult = SheetResult & {
 };
 
 /** Zapsat jídlo – nativní okno. Vrací uložené jídlo, nebo null. */
-export async function nativeCompose(customFoods: CustomFood[], onSave: (meal: MealEntry) => void | Promise<void>, start?: QuickLogMode): Promise<MealEntry | null> {
+export async function nativeCompose(customFoods: CustomFood[], onSave: (meal: MealEntry) => void | Promise<void>, start?: "text"): Promise<MealEntry | null> {
   warmUpAnalysis();
   const saved = customFoods.map(sourceFromFood);
   const result = (await present("compose", { saved: saved.map((s) => lineSpec(s, s.defaultAmount)), ...(start ? { start } : {}) })) as ComposeResult | null;
@@ -377,35 +377,17 @@ export async function nativeMealDetail(meal: MealEntry, handlers: {
   }
 }
 
-// ── Widgety, rychlý zápis a připomínky ──
-// Web po každé změně dneška pošle součty do nativu: ten je zapíše pro widget (App Group) a přeplánuje
-// připomínky „zapiš jídlo“ (termín se přeskočí, když jídlo přibylo krátce před ním).
-
-export type QuickLogMode = "text" | "photo" | "label";
-
-export interface TodaySync {
-  date: string;
-  kcal: number;
-  kcalGoal: number;
-  protein: number;
-  proteinGoal: number;
-  lastMealAt?: number;
-  reminders?: boolean;
+// ── Připomínky „zapiš jídlo“ ──
+// Web po každé změně dneška pošle čas posledního jídla a nativ připomínky přeplánuje
+// (termín se přeskočí, když jídlo přibylo krátce před ním).
+export function syncNativeReminders(lastMealAt?: number) {
+  if (isNative()) Native.syncReminders({ lastMealAt }).catch(() => undefined);
 }
 
-let lastToday = "";
-export function syncNativeToday(data: TodaySync) {
-  if (!isNative()) return;
-  const json = JSON.stringify(data);
-  if (json === lastToday) return;
-  lastToday = json;
-  Native.syncToday(data).catch(() => undefined);
-}
-
-/** Klepnutí na widget Rychle zapsat nebo na připomínku → handler otevře zápis jídla v daném režimu. */
-export function onQuickLog(handler: (mode: QuickLogMode) => void): () => void {
+/** Klepnutí na připomínku → handler otevře zápis jídla. */
+export function onQuickLog(handler: () => void): () => void {
   if (!isNative()) return () => undefined;
-  const handle = Native.addListener("quickLog", ({ mode }) => handler(mode));
+  const handle = Native.addListener("quickLog", handler);
   return () => { handle.then((h) => h.remove()).catch(() => undefined); };
 }
 
