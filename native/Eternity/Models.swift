@@ -193,10 +193,8 @@ struct AppData: Codable, Equatable {
     var profile: Profile?
     var reviewSeen: String?
     /// data ze staré webové verze už jsou převedená
-    var migrated = false
-    var migrationTries = 0
 
-    enum CodingKeys: String, CodingKey { case meals, customFoods, goals, activity, weights, profile, reviewSeen, migrated, migrationTries }
+    enum CodingKeys: String, CodingKey { case meals, customFoods, goals, activity, weights, profile, reviewSeen }
 
     init() {}
 
@@ -210,8 +208,6 @@ struct AppData: Codable, Equatable {
         weights = c.list(.weights)
         profile = try? c.decodeIfPresent(Profile.self, forKey: .profile)
         reviewSeen = c.string(.reviewSeen)
-        migrated = c.bool(.migrated) ?? false
-        migrationTries = Int(c.double(.migrationTries) ?? 0)
     }
 
     /// Poslední zapsaná váha, jinak výchozí z profilu.

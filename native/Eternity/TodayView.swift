@@ -54,7 +54,8 @@ struct TodayView: View {
 
     private func hero(_ total: DayTotal, _ goal: Double) -> some View {
         let left = goal - total.kcal
-        return InfinityView(eaten: total.kcal / max(1, goal), opened: ui.ready, paused: ui.tab != .today || ui.covered)
+        return InfinityView(engine: ui.infinity, eaten: total.kcal / max(1, goal), shown: ui.ready, paused: ui.tab != .today || ui.covered)
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { if !ui.ready { ui.infinityFrame = $0 } }
             .overlay {
                 GeometryReader { box in
                     VStack(alignment: .leading, spacing: 0) {
@@ -189,9 +190,6 @@ struct TodayView: View {
     @ViewBuilder private var notices: some View {
         if store.saveFailed {
             notice("Nepovedlo se uložit", "V telefonu asi došlo místo. Uvolni ho a zapiš jídlo znovu.", "exclamationmark.triangle")
-        }
-        if store.migration == .failed {
-            notice("Stará data se nenačetla", "Nic se neztratilo. Zavři appku úplně a otevři ji znovu, zkusí to ještě jednou.", "arrow.clockwise")
         }
         let last = Day.add(Day.monday(ui.today), -7)
         if isToday, Day.weekday(ui.today) == 0, store.data.reviewSeen != Day.isoWeek(last), store.data.meals.contains(where: { $0.date >= last && $0.date < ui.today }) {

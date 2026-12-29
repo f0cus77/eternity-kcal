@@ -108,38 +108,6 @@ final class CalcTests: XCTestCase {
         XCTAssertEqual(displayFoodName("Kuře - pečené, 200 g"), "Kuře, pečené")
     }
 
-    // MARK: Převod dat z webu
-
-    @MainActor func testWebData() throws {
-        let web = [
-            WebImport.mealsKey: """
-            {"state":{"meals":[{"id":"a","timestamp":1797000000000,"date":"2026-12-11","comment":"x","items":[{"id":"i","name":"Vejce","grams":104,"kcal":144,"protein":13,"carbs":1.4,"fat":9.6,"fibre":0,"sugar":0.4}],"total":{"kcal":144,"protein":13,"carbs":1.4,"fat":9.6,"fibre":0,"sugar":0.4}},{"id":"vadny"},{"id":"b","timestamp":1797003600000,"date":"2026-12-11","items":[{"id":"j","name":"Mléko","ml":200,"kcal":94,"protein":6.8}],"total":{"kcal":94,"protein":6.8}}],"customFoods":[{"id":"f1","name":"Moje kaše","macrosPerServing":{"kcal":300,"protein":20,"carbs":40,"fat":5,"fibre":4,"sugar":9},"unit":"serving","maxServings":4}],"goals":{"kcal":1900,"protein":160,"carbs":200,"fat":60,"fibre":30,"sugar":50},"aiSuggestionsEnabled":true,"activity":{"2026-12-10":{"strength":true,"steps":true},"2026-12-11":{"strength":false,"steps":7500}}},"version":3}
-            """,
-            WebImport.weightsKey: #"[{"date":"2026-12-02","weight_kg":84.2},{"date":"2026-12-01","weight_kg":84.6}]"#,
-            "kalorie:profile:v2": #"{"weight_kg":85,"target_weight_kg":80,"target_date":"2027-03-01","goal":"lose_weight","created_at":"2026-10-01T10:00:00.000Z","tdee":2500,"daily_calorie_goal":1900}"#,
-            "eternity:review-seen": "2026-W49"
-        ]
-        let old = try XCTUnwrap(WebImport.parse(web))
-        XCTAssertEqual(old.meals.map(\.id), ["a", "b"])
-        XCTAssertEqual(old.meals[1].ml, 200)
-        XCTAssertEqual(old.customFoods.count, 4)
-        XCTAssertEqual(old.activity["2026-12-10"], DayActivity(strength: true, steps: 10000))
-        XCTAssertEqual(old.currentWeight, 84.2)
-        XCTAssertEqual(old.profile?.target_weight_kg, 80)
-
-        var mine = AppData()
-        mine.meals = [Meal(id: "nove", timestamp: 1, date: "2026-12-29", items: [])]
-        let all = mine.merged(old)
-        XCTAssertEqual(Set(all.meals.map(\.id)), ["a", "b", "nove"])
-        XCTAssertEqual(all.goals.kcal, 1900)
-        XCTAssertEqual(all.customFoods.count, 4)
-        XCTAssertTrue(all.migrated)
-        XCTAssertEqual(all.merged(old).meals.count, 3, "druhý převod nesmí nic zdvojit")
-        // vlastní soubor se přečte zpátky stejný
-        XCTAssertEqual(try JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(all)), all)
-        XCTAssertNil(WebImport.parse([WebImport.mealsKey: "rozbité"]))
-    }
-
     @MainActor func testStoreKeepsData() throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
         let store = AppStore(file: file)
@@ -167,6 +135,11 @@ final class CalcTests: XCTestCase {
             XCTAssertEqual(hypot(p.x - last.x, p.y - last.y), 1, accuracy: 0.02)
             last = p
         }
+        // celé nekonečno při startu: zbytek pravého oka navazuje a na svém místě je za okrajem displeje
+        let close = s.point(s.start + 2 * s.length), first = s.point(s.start)
+        XCTAssertEqual(close.x, first.x, accuracy: 0.01)
+        XCTAssertEqual(close.y, first.y, accuracy: 0.01)
+        for v in stride(from: s.end, through: s.start + 2 * s.length, by: 2) { XCTAssertGreaterThan(s.point(v).x, 61) }
         XCTAssertGreaterThan(s.point(s.start).x, 50)
         XCTAssertGreaterThan(s.point(s.end).x, 50)
     }

@@ -18,22 +18,23 @@ final class FlowTests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
     }
 
-    /// Data ze skutečného úložiště stránky se musí objevit v nativní appce.
-    @MainActor func testMigration() {
-        let seed = launch(["-seedWeb", "-resetNative"])
-        XCTAssertTrue(text(seed, "Ukázka uložená").waitForExistence(timeout: 90))
-        seed.terminate()
+    /// Čistý začátek: zapsané jídlo musí vydržet vypnutí appky.
+    @MainActor func testKeepsDataAfterRestart() {
         let app = launch(["-resetNative"])
-        XCTAssertTrue(text(app, "jsou převedená").waitForExistence(timeout: 60))
-        snap("t-migrace")
-        app.tabBars.buttons["Váha"].firstMatch.tap()
-        XCTAssertTrue(text(app, "trend váhy").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["Týden"].firstMatch.waitForExistence(timeout: 60))
+        Thread.sleep(forTimeInterval: 5)
+        // nová appka nemá co nabídnout rychle, jídlo se zapíše z Jídel
+        app.tabBars.buttons["Jídla"].firstMatch.tap()
+        let egg = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Vejce M'")).firstMatch
+        XCTAssertTrue(egg.waitForExistence(timeout: 10))
+        egg.swipeRight(velocity: .fast)
+        XCTAssertTrue(app.buttons["Vrátit"].firstMatch.waitForExistence(timeout: 5))
         app.terminate()
-        // podruhé už se nic nepřevádí a data zůstala
         let again = launch([])
-        again.tabBars.buttons["Váha"].firstMatch.tap()
-        XCTAssertTrue(text(again, "trend váhy").waitForExistence(timeout: 30))
-        XCTAssertFalse(text(again, "jsou převedená").exists)
+        XCTAssertTrue(again.tabBars.buttons["Týden"].firstMatch.waitForExistence(timeout: 60))
+        Thread.sleep(forTimeInterval: 5)
+        XCTAssertFalse(text(again, "Zatím nic zapsaného").exists)
+        snap("t-po-restartu")
     }
 
     @MainActor func testScreens() {

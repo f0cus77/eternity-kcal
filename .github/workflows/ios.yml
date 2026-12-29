@@ -75,11 +75,11 @@ jobs:
           shot warmup typical today; sleep 4; rm -f shots/warmup.png
           if [ "${{ matrix.part }}" = screens ]; then
             for d in empty one typical heavy; do for s in today week weight foods; do shot $s-$d $d $s; done; done
-            shot past typical past; shot toast typical toast; shot today-failed failed today
+            shot past typical past; shot toast typical toast
             shot today-xl typical today -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
             xcrun simctl terminate "$DEV" app.eternity.kcal || true
             xcrun simctl io "$DEV" recordVideo --codec h264 --force shots/start.mp4 & REC=$!
-            sleep 2; open_app typical today; sleep 6; kill -INT $REC; wait $REC || true
+            sleep 2; open_app typical today; sleep 9; kill -INT $REC; wait $REC || true
           else
             for s in compose compose-photo compose-saved compose-loading compose-error compose-missing compose-result goals weigh steps newfood grams meal; do shot p-$s typical $s; done
           fi

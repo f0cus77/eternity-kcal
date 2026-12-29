@@ -64,10 +64,15 @@ struct InfinityFrame {
     var tiltX = 0.0
     var tiltY = 0.0
     var light = 0.0
+    /// 0 = celé uprostřed displeje při startu, 1 = na svém místě
+    var travel = 1.0
 }
 
 final class InfinityEngine {
+    /// dílky vidět na hlavní obrazovce
     static let count = 10
+    /// zbytek pravého oka, na svém místě je za okrajem displeje
+    static let rest = 4
 
     private struct Spring {
         var x: Double
@@ -77,38 +82,63 @@ final class InfinityEngine {
     }
 
     private var eaten = Spring(x: 0, to: 0)
-    private var lifts = (0..<InfinityEngine.count).map { _ in Spring(x: 0, to: 0) }
-    private var due: [Double?] = Array(repeating: nil, count: InfinityEngine.count)
+    private var lifts = (0..<InfinityEngine.count + InfinityEngine.rest).map { _ in Spring(x: 0, to: 0) }
+    private var due: [Double?] = Array(repeating: nil, count: InfinityEngine.count + InfinityEngine.rest)
     private var clock = 0.0
     private var pulseAt = -100.0
     private var opened = false
+    private var stand = Spring(x: 1.25, to: 0)
+    private var fly = Spring(x: 0, to: 0)
+    private var wanted = 0.0
     private var base: (x: Double, z: Double)?
     private var lean = (x: 0.0, y: 0.0)
 
+    /// Snědené se ukáže, až když nekonečno letí na svoje místo.
     func set(_ fraction: Double) {
-        let to = min(1, max(0, fraction)) * Double(Self.count)
-        guard to != eaten.to else { return }
-        eaten.to = to
-        if opened { pulseAt = clock }
+        wanted = min(1, max(0, fraction)) * Double(Self.count)
+        guard fly.to == 1, wanted != eaten.to else { return }
+        eaten.to = wanted
+        pulseAt = clock
     }
 
     func pulse() { pulseAt = clock }
 
-    /// Dílky postupně vystoupí z drážky. Jednou po startu.
+    /// Start appky: dílky jeden po druhém vystoupí a celé nekonečno se přitom zvedne z polohy naležato.
     func open() {
         guard !opened else { return }
         opened = true
-        for i in due.indices { due[i] = clock + 0.05 + Double(i) * 0.055 }
+        for i in due.indices { due[i] = clock + 0.04 + Double(i) * 0.042 }
         pulseAt = -100
+    }
+
+    /// Odlet na místo. Cestou zapadnou dílky, které už jsou snědené.
+    func depart() {
+        fly.to = 1
+        eaten.to = wanted
+    }
+
+    var landed: Bool { fly.to == 1 && abs(fly.x - 1) < 0.0015 && abs(fly.v) < 0.02 }
+
+    func settleTravel() { fly = Spring(x: 1, to: 1) }
+
+    /// Rovnou na místě, bez animace.
+    func settle() {
+        opened = true
+        fly = Spring(x: 1, to: 1); stand = Spring(x: 0, to: 0)
+        eaten = Spring(x: wanted, to: wanted)
+        for i in lifts.indices { lifts[i] = Spring(x: 1, to: 1); due[i] = nil }
     }
 
     func frame(at time: Double, still: Bool) -> InfinityFrame {
         if still {
             clock = time
             eaten.x = eaten.to; eaten.v = 0
-            return InfinityFrame(eaten: eaten.x, lifts: Array(repeating: opened ? 1 : 0, count: Self.count), tiltX: 0.17, tiltY: -0.12, light: -1.34)
+            return InfinityFrame(eaten: eaten.x, lifts: Array(repeating: opened ? 1 : 0, count: lifts.count), tiltX: 0.17, tiltY: -0.12, light: -1.34)
         }
-        if clock == 0 { clock = time }
+        if clock == 0 {
+            clock = time
+            for i in due.indices { if let d = due[i] { due[i] = d + time } }
+        }
         let missed = time - clock
         if missed > 0.25 {
             for i in due.indices { if let d = due[i] { due[i] = d + missed } }
@@ -120,15 +150,18 @@ final class InfinityEngine {
         for _ in 0..<steps {
             let h = dt / Double(steps)
             eaten.step(h, 55, 13.5)
+            stand.step(h, 46, 11.5)
+            fly.step(h, 76, 15.3)
             for i in lifts.indices {
                 if let d = due[i], clock >= d { due[i] = nil; lifts[i].to = 1; lifts[i].v += 5 }
                 lifts[i].step(h, 250, 19)
             }
         }
         follow(dt)
-        let tiltX = 0.17 + sin(clock * 0.7) * 0.03 + lean.x
+        let tiltX = 0.17 + sin(clock * 0.7) * 0.03 + lean.x + stand.x
         let tiltY = -0.12 + sin(clock * 0.53 + 1) * 0.04 + lean.y
         var f = InfinityFrame(eaten: min(Double(Self.count), max(0, eaten.x)), tiltX: tiltX, tiltY: tiltY)
+        f.travel = fly.x
         f.light = -1.1 + tiltY * 2.4 + tiltX * 1.2 + sin(clock * 0.23) * 0.2
         f.lifts = lifts.indices.map { i in
             let x = (clock - pulseAt - 0.05 - Double(i) * 0.05) / 0.1
@@ -162,17 +195,26 @@ enum InfinityRenderer {
     private struct Piece { let slot: ClosedRange<Double>; let top: ClosedRange<Double>?; let lift: Double; let strength: Double }
 
     static func draw(_ f: InfinityFrame, shape: InfinityShape, in ctx: inout GraphicsContext) {
-        let n = f.lifts.count
-        guard n > 0 else { return }
+        let n = InfinityEngine.count
+        guard f.lifts.count >= n else { return }
         ctx.scaleBy(x: cos(f.tiltY), y: cos(f.tiltX))
         let step = (shape.end - shape.start) / Double(n), gap = 3.2
-        let pieces = (0..<n).map { i -> Piece in
+        var pieces = (0..<n).map { i -> Piece in
             let a = shape.start + Double(i) * step + gap / 2, e = a + step - gap
             let gone = min(1, max(0, f.eaten - Double(i)))
             let lift = f.lifts[i]
             // zbytek dílku i nízký dílek mizí plynule, bez skoku na konci
             let t = min(1, lift / 0.45) * min(1, (1 - gone) / 0.1)
             return Piece(slot: a...e, top: gone < 0.995 ? (a + (e - a) * gone)...e : nil, lift: lift, strength: t * t * (3 - 2 * t))
+        }
+        if f.travel < 1.02, f.lifts.count > n, abs(f.travel - 1) > 0.0001 {
+            // dokud letí, je vidět i zbytek pravého oka
+            let m = f.lifts.count - n, long = (2 * shape.length - (shape.end - shape.start)) / Double(m)
+            for i in 0..<m {
+                let a = shape.end + Double(i) * long + gap / 2, e = a + long - gap
+                let lift = f.lifts[n + i], t = min(1, lift / 0.45)
+                pieces.append(Piece(slot: a...e, top: a...e, lift: lift, strength: t * t * (3 - 2 * t)))
+            }
         }
         layer(pieces, f, shape, shadow: true, &ctx)
         // horní průchod křížením: vyříznout pruh a dotčené dílky nakreslit znovu navrch celé, ať není vidět šev
@@ -210,15 +252,15 @@ enum InfinityRenderer {
             }
         }
         let solid = up.filter { $0.strength >= 0.999 }
-        raise(solid, shape, w, depth, f.light, at, ctx)
+        raise(solid, shape, w, depth, f, at, ctx)
         for p in up where p.strength < 0.999 {
             var faded = ctx
             faded.opacity = p.strength
-            faded.drawLayer { raise([p], shape, w, depth, f.light, at, $0) }
+            faded.drawLayer { raise([p], shape, w, depth, f, at, $0) }
         }
     }
 
-    private static func raise(_ pieces: [Piece], _ shape: InfinityShape, _ w: Double, _ depth: Double, _ light: Double,
+    private static func raise(_ pieces: [Piece], _ shape: InfinityShape, _ w: Double, _ depth: Double, _ f: InfinityFrame,
                               _ at: (Double) -> CGAffineTransform, _ g: GraphicsContext) {
         guard !pieces.isEmpty else { return }
         let bodies = pieces.compactMap { p in p.top.map { (shape.path($0.lowerBound, $0.upperBound), p) } }
@@ -238,7 +280,7 @@ enum InfinityRenderer {
             rim.addPath(shape.path(top.lowerBound, top.upperBound, w / 2 - 0.5), transform: move)
             inner.addPath(shape.path(top.lowerBound, top.upperBound, -w / 2 + 0.5), transform: move)
         }
-        g.stroke(face, with: .conicGradient(metal, center: CGPoint(x: -shape.d, y: 0), angle: .radians(light)), style: StrokeStyle(lineWidth: w))
+        g.stroke(face, with: .conicGradient(metal, center: CGPoint(x: -shape.d * min(1, max(0, f.travel)), y: 0), angle: .radians(f.light)), style: StrokeStyle(lineWidth: w))
         g.stroke(lines, with: .color(.black.opacity(0.13)), lineWidth: 0.55)
         g.stroke(rim, with: .color(.white.opacity(0.55)), lineWidth: 0.7)
         g.stroke(inner, with: .color(.white.opacity(0.25)), lineWidth: 0.5)
@@ -246,14 +288,15 @@ enum InfinityRenderer {
 }
 
 struct InfinityView: View {
+    let engine: InfinityEngine
     /// snědeno z denního cíle, 0–1
     let eaten: Double
-    let opened: Bool
+    /// false, dokud ho při startu kreslí IntroView
+    let shown: Bool
     let paused: Bool
 
     static let height: CGFloat = 212
 
-    @State private var engine = InfinityEngine()
     @State private var revision = 0
     @State private var onScreen = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -264,17 +307,20 @@ struct InfinityView: View {
         let k = scale(width)
         return width - (50 + 94 + 74 + 14) * k
     }
-    private static func scale(_ width: CGFloat) -> CGFloat { min(1.12, max(0.8, width / 402)) }
+    static func scale(_ width: CGFloat) -> CGFloat { min(1.12, max(0.8, width / 402)) }
+    static func shape(_ width: CGFloat) -> InfinityShape {
+        let k = Double(scale(width))
+        return InfinityShape(r: 74 * k, d: 94 * k, width: 23 * k, right: 50 * k)
+    }
 
     var body: some View {
         let _ = revision
-        TimelineView(.animation(paused: reduceMotion || paused || !onScreen || phase == .background)) { time in
-            let frame = engine.frame(at: time.date.timeIntervalSinceReferenceDate, still: reduceMotion)
+        TimelineView(.animation(paused: reduceMotion || paused || !shown || !onScreen || phase == .background)) { time in
+            let frame = shown ? engine.frame(at: time.date.timeIntervalSinceReferenceDate, still: reduceMotion) : nil
             Canvas { ctx, size in
-                let k = Double(Self.scale(size.width))
-                let shape = InfinityShape(r: 74 * k, d: 94 * k, width: 23 * k, right: 50 * k)
-                ctx.translateBy(x: size.width - 50 * k, y: size.height / 2)
-                InfinityRenderer.draw(frame, shape: shape, in: &ctx)
+                guard let frame else { return }
+                ctx.translateBy(x: size.width - 50 * Self.scale(size.width), y: size.height / 2)
+                InfinityRenderer.draw(frame, shape: Self.shape(size.width), in: &ctx)
             }
         }
         .frame(height: Self.height)
@@ -287,7 +333,6 @@ struct InfinityView: View {
         .onAppear {
             onScreen = true
             engine.set(eaten)
-            if opened { engine.open() }
             revision += 1
             MotionSource.shared.start()
         }
@@ -296,6 +341,62 @@ struct InfinityView: View {
             MotionSource.shared.stop()
         }
         .onChange(of: eaten) { engine.set(eaten); revision += 1 }
-        .onChange(of: opened) { if opened { engine.open(); revision += 1 } }
+    }
+}
+
+/// Start appky: celé nekonečno uprostřed na čistém podkladu, pak odletí na svoje místo a pravé oko zajede za okraj.
+struct IntroView: View {
+    let engine: InfinityEngine
+    /// řádek na hlavní obrazovce, kde nekonečno bydlí (globálně)
+    let home: () -> CGRect
+    let leaving: () -> Void
+    let done: () -> Void
+
+    @State private var clear = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let small = 0.78
+
+    var body: some View {
+        ZStack {
+            Color.ground.opacity(clear ? 0 : 1)
+            TimelineView(.animation(paused: reduceMotion)) { time in
+                let frame = engine.frame(at: time.date.timeIntervalSinceReferenceDate, still: reduceMotion)
+                Canvas { ctx, size in
+                    let row = home(), k = InfinityView.scale(size.width), p = frame.travel
+                    let from = CGPoint(x: size.width / 2, y: size.height * 0.47)
+                    let to = CGPoint(x: size.width - 50 * k, y: row.height > 0 ? row.midY : 232)
+                    ctx.translateBy(x: from.x + (to.x - from.x) * p, y: from.y + (to.y - from.y) * p)
+                    let zoom = Self.small + (1 - Self.small) * p
+                    ctx.scaleBy(x: zoom, y: zoom)
+                    InfinityRenderer.draw(frame, shape: InfinityView.shape(size.width), in: &ctx)
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .contentShape(Rectangle())
+        .accessibilityHidden(true)
+        .task { await run() }
+    }
+
+    private func run() async {
+        guard !reduceMotion else {
+            engine.settle()
+            leaving()
+            done()
+            return
+        }
+        engine.open()
+        try? await Task.sleep(for: .milliseconds(1080))
+        engine.depart()
+        withAnimation(.easeOut(duration: 0.4)) { clear = true }
+        leaving()
+        // pojistka: úvod skončí i kdyby se snímky nekreslily
+        for _ in 0..<180 {
+            try? await Task.sleep(for: .milliseconds(16))
+            if engine.landed { break }
+        }
+        engine.settleTravel()
+        done()
     }
 }

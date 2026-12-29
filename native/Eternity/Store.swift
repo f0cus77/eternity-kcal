@@ -3,12 +3,9 @@ import Observation
 
 @MainActor @Observable
 final class AppStore {
-    enum Migration { case idle, done, failed }
-
     private(set) var data = AppData()
     /// poslední zápis na disk selhal
     private(set) var saveFailed = false
-    private(set) var migration = Migration.idle
     /// zvedne se po každém novém jídle na dnešek, maskot ho sní
     private(set) var fed = 0
 
@@ -21,7 +18,6 @@ final class AppStore {
         if let demo = Launch.demo {
             let store = AppStore(file: nil)
             store.data = Demo.data(demo)
-            if demo == "failed" { store.migration = .failed }
             return store
         }
         let dir = URL.applicationSupportDirectory
@@ -51,23 +47,6 @@ final class AppStore {
             try JSONEncoder().encode(data).write(to: file, options: .atomic)
             saveFailed = false
         } catch { saveFailed = true }
-    }
-
-    // MARK: Převod z webové verze
-
-    /// Zkouší se při každém startu, dokud se data nenajdou. Původní data ve webové části zůstávají.
-    func migrate(in view: UIView) async {
-        guard file != nil, !data.migrated, data.migrationTries < 8 else { return }
-        guard let web = await WebImport.read(in: view) else { migration = .failed; return }
-        guard web[WebImport.mealsKey] != nil || web[WebImport.weightsKey] != nil else {
-            migration = .idle
-            change { $0.migrationTries += 1 }
-            return
-        }
-        WebImport.backUp(web)
-        guard let old = WebImport.parse(web) else { migration = .failed; return }
-        change { $0 = $0.merged(old) }
-        migration = .done
     }
 
     // MARK: Čtení
@@ -145,30 +124,11 @@ final class AppStore {
     }
 }
 
-extension AppData {
-    /// Přidá data ze staré verze. Co už je v nativní, má přednost.
-    func merged(_ old: AppData) -> AppData {
-        var out = self
-        let ids = Set(meals.map(\.id)), foods = Set(customFoods.map(\.id)), dates = Set(weights.map(\.date))
-        out.meals = old.meals.filter { !ids.contains($0.id) } + meals
-        out.customFoods = customFoods + old.customFoods.filter { !foods.contains($0.id) }
-        out.activity = old.activity.merging(activity) { _, mine in mine }
-        out.weights = (old.weights.filter { !dates.contains($0.date) } + weights).sorted { $0.date < $1.date }
-        // cíle ještě nikdo v nativní verzi neměnil → platí ty staré
-        if goals == AppData().goals { out.goals = old.goals }
-        out.profile = profile ?? old.profile
-        out.reviewSeen = reviewSeen ?? old.reviewSeen
-        out.migrated = true
-        return out
-    }
-}
-
 /// Ukázková data pro snímky. Nejsou ničí skutečná.
 enum Demo {
     static func data(_ mode: String) -> AppData {
         var d = AppData()
-        d.migrated = true
-        guard mode != "empty", mode != "failed" else { return d }
+        guard mode != "empty" else { return d }
         let today = Day.today
         let foods: [(String, Double, Double, Double)] = [
             ("Vejce a žitný chléb", 420, 30, 260), ("Kuřecí prsa, rýže, zelenina", 640, 55, 480), ("Protein a banán", 310, 26, 160),

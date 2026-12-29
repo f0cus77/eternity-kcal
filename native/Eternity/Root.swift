@@ -21,8 +21,11 @@ final class AppUI {
     var toast: Toast?
     /// panel zakrývá obrazovku → animace na pozadí stojí
     var covered = false
-    /// úvod s maskotem skončil
+    /// úvodní nekonečno už je na svém místě
     var ready = false
+    /// jedno nekonečno pro úvod i hlavní obrazovku, ať mezi nimi nic neskočí
+    @ObservationIgnored let infinity = InfinityEngine()
+    @ObservationIgnored var infinityFrame = CGRect.zero
 
     @ObservationIgnored let store: AppStore
     @ObservationIgnored weak var root: RootController?
@@ -238,6 +241,7 @@ final class RootController: UIViewController {
     private let store: AppStore
     private let ui: AppUI
     private(set) var dock: MascotDock?
+    private var flying = false
 
     init() {
         let store = AppStore.live()
@@ -268,30 +272,17 @@ final class RootController: UIViewController {
         let dock = MascotDock(in: view)
         self.dock = dock
         dock.onTap = { [weak self] in self?.ui.compose(morph: true) }
-        dock.onIntroDone = { [weak self] in self?.started() }
-        dock.startBoot()
-        Task { await self.prepare() }
-    }
-
-    /// Převod dat ze staré verze proběhne ještě pod úvodem, ať není vidět prázdná appka.
-    private func prepare() async {
-        if Launch.has("-seedWeb") {
-            let ok = await WebImport.seedForTest(in: view)
-            dock?.releaseBoot()
-            ui.say(ok ? "Ukázka uložená" : "Ukázka se neuložila")
-            return
-        }
-        await store.migrate(in: view)
         syncMascot()
-        dock?.releaseBoot()
-        switch store.migration {
-        case .done: ui.say("Data z minulé verze jsou převedená")
-        default: break
-        }
         remind()
     }
 
-    private func started() {
+    /// Nekonečno odlétá na místo: maskot vyskočí ze svého místa v liště.
+    func leaving() {
+        flying = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { [weak self] in self?.syncMascot() }
+    }
+
+    func started() {
         guard !ui.ready else { return }
         ui.ready = true
         NotificationCenter.default.addObserver(self, selector: #selector(quickLog), name: QuickLog.notification, object: nil)
@@ -309,7 +300,7 @@ final class RootController: UIViewController {
         guard let dock else { return }
         let total = store.totals[ui.today]
         let mood: MascotMood = (total?.protein ?? 0) >= store.goals.protein ? .success : (total?.meals ?? 0) > 0 ? .progress : .calm
-        dock.update(mood: mood, hidden: false, intro: false, feed: store.fed)
+        dock.update(mood: mood, hidden: !flying, feed: store.fed)
     }
 
     func remind() {
@@ -410,6 +401,11 @@ struct RootView: View {
         .tint(Color.white)
         .environment(\.locale, Locale(identifier: "cs_CZ"))
         .overlay(alignment: .bottom) { toast }
+        .overlay {
+            if !ui.ready {
+                IntroView(engine: ui.infinity, home: { ui.infinityFrame }, leaving: { ui.root?.leaving() }, done: { ui.root?.started() })
+            }
+        }
         .onChange(of: mood) { old, new in
             ui.root?.syncMascot()
             if old.meals != new.meals || old.today != new.today { ui.root?.remind() }
@@ -440,7 +436,7 @@ struct RootView: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: item.id) {
                 AccessibilityNotification.Announcement(item.text).post()
-                try? await Task.sleep(for: .seconds(Launch.has("-resetNative") ? 60 : 4.2))
+                try? await Task.sleep(for: .seconds(4.2))
                 guard !Task.isCancelled else { return }
                 withAnimation(.snappy(duration: 0.2)) { if ui.toast == item { ui.toast = nil } }
             }
