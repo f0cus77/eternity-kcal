@@ -59,7 +59,7 @@ struct TodayView: View {
                 GeometryReader { box in
                     VStack(alignment: .leading, spacing: 0) {
                         Text(cz(abs(left)))
-                            .font(.display(60, relativeTo: .largeTitle))
+                            .font(.display(50, relativeTo: .largeTitle))
                             .monospacedDigit()
                             .contentTransition(.numericText(value: left))
                             .animation(.snappy(duration: 0.4), value: left)
@@ -74,7 +74,7 @@ struct TodayView: View {
                             .padding(.top, 8)
                     }
                     .foregroundStyle(Color.ink)
-                    .frame(width: max(60, InfinityView.leading(box.size.width) - 20), alignment: .leading)
+                    .frame(width: max(60, InfinityView.leading(box.size.width) - 40), alignment: .leading)
                     .frame(maxHeight: .infinity)
                     .padding(.leading, 20)
                 }
