@@ -1,75 +1,95 @@
-# Sestaví nepodepsané Eternity.ipa na Macu v GitHub Actions. Podepíše a do iPhonu ho nahraje Sideloadly (Windows).
+# Nativní Eternity: XcodeGen → nepodepsané Eternity.ipa, testy a snímky ze simulátoru. Nic nepodepisuje a nenahrává jinam než k běhu.
 name: iOS build
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['ios/**', 'capacitor.config.ts', 'package.json', '.github/workflows/ios.yml']
+    paths: ["native/**", ".github/workflows/ios.yml"]
+
+concurrency:
+  group: ios
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: native
 
 jobs:
   ipa:
-    runs-on: macos-15
-    timeout-minutes: 40
+    runs-on: macos-26
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - name: Nejnovější Xcode
+      - name: Projekt
         run: |
-          XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          echo "Používám $XC"; sudo xcode-select -s "$XC"; xcodebuild -version
-      - name: Web a Capacitor
-        run: |
-          npm ci
-          npm run build
-          npx cap sync ios
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"; xcodebuild -version
+          brew install xcodegen >/dev/null; xcodegen generate
       - name: Archiv bez podpisu
         run: |
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' \
-            -archivePath build/Eternity.xcarchive archive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -40
+          xcodebuild -project Eternity.xcodeproj -scheme Eternity -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -archivePath build/Eternity.xcarchive archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > build.log 2>&1 || true
+          grep -E "error:|warning: .*(deprecated|unused|never)|ARCHIVE" build.log | sort -u | head -60 || true
+          test -d build/Eternity.xcarchive/Products/Applications/Eternity.app
       - name: Zabalit .ipa
         run: |
           mkdir -p build/Payload
-          cp -R build/Eternity.xcarchive/Products/Applications/App.app build/Payload/
-          # widgety jsou zrušené, v balíčku nesmí být žádné rozšíření
-          test ! -d build/Payload/App.app/PlugIns
+          cp -R build/Eternity.xcarchive/Products/Applications/Eternity.app build/Payload/
           cd build && zip -qr Eternity.ipa Payload && ls -lh Eternity.ipa
-      - name: Screenshoty nativních panelů ze simulátoru
-        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        with: { name: Eternity.ipa, path: native/build/Eternity.ipa, retention-days: 30 }
+
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [screens, panels, tests]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Projekt
         run: |
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO | tail -5
-          # simulátor s iOS 26+, aby screenshoty ukazovaly Liquid Glass (výchozí bývá iOS 18)
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          brew install xcodegen >/dev/null; xcodegen generate
+      - name: Build pro simulátor
+        run: |
+          xcodebuild -project Eternity.xcodeproj -scheme Eternity -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build-for-testing > sim.log 2>&1 || true
+          grep -E "error:|BUILD" sim.log | sort -u | head -40 || true
+          test -d build/sim/Build/Products/Debug-iphonesimulator/Eternity.app
+      - name: Simulátor
+        run: |
           RT=$(xcrun simctl list runtimes | grep -E "^iOS (2[6-9]|[3-9][0-9])" | tail -1 | grep -oE "com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+")
-          DT=$(xcrun simctl list devicetypes | grep -E "iPhone 1[6-9] Pro \(" | tail -1 | grep -oE "com.apple.CoreSimulator.SimDeviceType.[A-Za-z0-9-]+")
-          echo "Runtime $RT, zařízení $DT"
-          if [ -n "$RT" ] && [ -n "$DT" ]; then DEV=$(xcrun simctl create Eternity "$DT" "$RT"); else
-            DEV=$(xcrun simctl list devices available | grep -E "iPhone 1[6-9] Pro \(" | head -1 | grep -oE "[0-9A-F-]{36}"); fi
-          echo "Simulátor $DEV"
+          DT=$(xcrun simctl list devicetypes | grep -E "iPhone 16 Pro \(" | tail -1 | grep -oE "com.apple.CoreSimulator.SimDeviceType.[A-Za-z0-9-]+")
+          DEV=$(xcrun simctl create Eternity "$DT" "$RT"); echo "DEV=$DEV" >> "$GITHUB_ENV"
           xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
-          xcrun simctl ui "$DEV" appearance dark
-          APP=$(find build/sim -path "*Debug-iphonesimulator/App.app" -maxdepth 5 | head -1)
-          xcrun simctl install "$DEV" "$APP"
+          xcrun simctl status_bar "$DEV" override --time "18:00" --batteryState charged --batteryLevel 100 --cellularBars 4 || true
+          xcrun simctl install "$DEV" build/sim/Build/Products/Debug-iphonesimulator/Eternity.app
           mkdir -p shots
-          # start appky: maskot na krytu musí mít stejnou barvu jako appka
-          xcrun simctl launch --terminate-running-process "$DEV" app.eternity.kcal -nativeDemo home
-          for n in 1 2 3 4; do xcrun simctl io "$DEV" screenshot "shots/start$n.png"; done
-          for k in home newFood compose composeFoto composeMissing composeResult meal grams goals; do
-            xcrun simctl launch --terminate-running-process "$DEV" app.eternity.kcal -nativeDemo $k
-            sleep 16
-            xcrun simctl io "$DEV" screenshot "shots/$k.png"
-          done
+      - name: Snímky
+        if: matrix.part != 'tests'
+        run: |
+          open_app() { xcrun simctl launch --terminate-running-process "$DEV" app.eternity.kcal -demo "$1" -screen "$2" -AppleLanguages "(cs)" -AppleLocale cs_CZ "${@:3}" >/dev/null; }
+          shot() { open_app "$2" "$3" "${@:4}"; sleep 7; xcrun simctl io "$DEV" screenshot "shots/$1.png" >/dev/null; }
+          shot warmup typical today; sleep 4; rm -f shots/warmup.png
+          if [ "${{ matrix.part }}" = screens ]; then
+            for d in empty one typical heavy; do for s in today week weight foods; do shot $s-$d $d $s; done; done
+            shot past typical past; shot toast typical toast; shot today-failed failed today
+            shot today-xl typical today -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
+            xcrun simctl terminate "$DEV" app.eternity.kcal || true
+            xcrun simctl io "$DEV" recordVideo --codec h264 --force shots/start.mp4 & REC=$!
+            sleep 2; open_app typical today; sleep 6; kill -INT $REC; wait $REC || true
+          else
+            for s in compose compose-photo compose-saved compose-loading compose-error compose-missing compose-result goals weigh steps newfood grams meal; do shot p-$s typical $s; done
+          fi
+      - name: Testy
+        if: matrix.part == 'tests'
+        run: |
+          TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild test-without-building -project Eternity.xcodeproj -scheme Eternity -configuration Debug \
+            -destination "id=$DEV" -derivedDataPath build/sim > shots/test.log 2>&1 && OK=1 || OK=0
+          grep -E "error:|Test Case.*(passed|failed)|\*\* TEST" shots/test.log | sort -u | head -60 || true
+          test "$OK" = 1
       - uses: actions/upload-artifact@v4
         if: always()
-        with:
-          name: screenshots
-          path: shots/
-          retention-days: 14
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Eternity.ipa
-          path: build/Eternity.ipa
-          retention-days: 30
+        with: { name: "shots-${{ matrix.part }}", path: native/shots/, retention-days: 14 }

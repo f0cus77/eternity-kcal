@@ -1,0 +1,59 @@
+# Eternity – plně nativní iOS appka. Xcode projekt se generuje na Macu v GitHub Actions: xcodegen generate.
+name: Eternity
+options:
+  bundleIdPrefix: app.eternity
+  deploymentTarget:
+    iOS: "26.1"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "2"
+targets:
+  Eternity:
+    type: application
+    platform: iOS
+    scheme:
+      testTargets: [EternityTests, EternityUITests]
+    sources: [Eternity]
+    info:
+      path: Eternity/Info.plist
+      properties:
+        CFBundleDisplayName: Eternity
+        CFBundleShortVersionString: "2.0.0"
+        CFBundleVersion: "2"
+        CFBundleDevelopmentRegion: cs
+        CFBundleLocalizations: [cs]
+        UILaunchScreen:
+          UIColorName: LaunchGround
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+        CADisableMinimumFrameDurationOnPhone: true
+        UIAppFonts: [Outfit-Bold.ttf]
+        NSCameraUsageDescription: "Eternity potřebuje fotoaparát, abys mohl vyfotit jídlo nebo etiketu a AI ho zapsala."
+        NSPhotoLibraryUsageDescription: "Eternity potřebuje přístup k fotkám, abys mohl vybrat fotku jídla nebo etikety."
+    settings:
+      base:
+        # stejné ID jako dosavadní appka: nainstaluje se přes ni a převezme její data
+        PRODUCT_BUNDLE_IDENTIFIER: app.eternity.kcal
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  EternityTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [EternityTests]
+    dependencies: [{target: Eternity}]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.eternity.kcal.tests
+  EternityUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [EternityUITests]
+    dependencies: [{target: Eternity}]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.eternity.kcal.uitests
