@@ -1993,6 +1993,8 @@ enum Reminders {
     private static let prefix = "eternity.reminder."
 
     static func reschedule(lastMeal: Date?) {
+        // screenshoty ze simulátoru: systémová žádost by zakryla panel
+        if ProcessInfo.processInfo.arguments.contains("-nativeDemo") { return }
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
             switch settings.authorizationStatus {
