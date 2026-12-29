@@ -179,6 +179,7 @@ struct MascotBodyArt: View {
             .transformEffect(centered)
         }
         .frame(width: size, height: h)
+        .environment(\.colorScheme, .dark)
         .allowsHitTesting(false)
     }
 

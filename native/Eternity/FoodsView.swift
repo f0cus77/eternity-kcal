@@ -14,17 +14,7 @@ struct FoodsView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                // hledání až když je v čem hledat
-                if store.data.customFoods.count > 5 {
-                    list.searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Hledat jídlo")
-                } else { list }
-            }
-            .navigationTitle("Jídla")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Button("Nové jídlo", systemImage: "plus") { ui.newFood() } }
-            }
+            list
             .alert("Přejmenovat jídlo", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                 TextField("Název", text: $name)
                 Button("Uložit") {
@@ -39,6 +29,28 @@ struct FoodsView: View {
 
     private var list: some View {
         List {
+            Section {
+                ScreenHeader(title: "Jídla") {
+                    HeaderButton(title: "Nové jídlo", icon: "plus") { ui.newFood() }
+                }
+                // hledání až když je v čem hledat
+                if store.data.customFoods.count > 5 {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(Color.muted)
+                        TextField("Hledat jídlo", text: $search).submitLabel(.search).autocorrectionDisabled()
+                        if !search.isEmpty {
+                            Button("Smazat hledání", systemImage: "xmark.circle.fill") { search = "" }
+                                .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(Color.muted)
+                        }
+                    }
+                    .padding(.horizontal, 14).frame(minHeight: 44)
+                    .background(Color.surface, in: .capsule)
+                    .padding(.vertical, 8)
+                }
+            }
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
             ForEach(foods) { food in
                 let portion = Portion(food: food)
                 Button { ui.amount(portion) } label: {
@@ -73,6 +85,7 @@ struct FoodsView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.immediately)
         .screenScroll(ui)
     }
 

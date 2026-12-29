@@ -188,15 +188,31 @@ final class InfinityEngine {
 }
 
 enum InfinityRenderer {
-    private static let metal = Gradient(stops: [
-        (0xb4b2bc, 0), (0xdedde5, 0.09), (0xffffff, 0.17), (0xdcdbe3, 0.26), (0xa09eaa, 0.40),
-        (0xcfced8, 0.52), (0xffffff, 0.60), (0xd9d8e0, 0.68), (0xa5a3af, 0.86), (0xb4b2bc, 1)
-    ].map { Gradient.Stop(color: Color(hex: UInt32($0.0)), location: $0.1) })
-    private static let sideLow = RGB(0x46454c), sideTop = RGB(0x807e88)
+    struct Metal {
+        let face: Gradient
+        let sideLow: RGB, sideTop: RGB
+        let groove: Color, shadow: Color, line: Color
+        let rim: Double, inner: Double
+
+        private static func face(_ stops: [(UInt32, Double)]) -> Gradient {
+            Gradient(stops: stops.map { Gradient.Stop(color: Color(hex: $0.0), location: $0.1) })
+        }
+
+        /// stříbro na černé
+        static let silver = Metal(face: face([(0xb4b2bc, 0), (0xdedde5, 0.09), (0xffffff, 0.17), (0xdcdbe3, 0.26), (0xa09eaa, 0.40),
+                                              (0xcfced8, 0.52), (0xffffff, 0.60), (0xd9d8e0, 0.68), (0xa5a3af, 0.86), (0xb4b2bc, 1)]),
+                                  sideLow: RGB(0x46454c), sideTop: RGB(0x807e88),
+                                  groove: Color(hex: 0x17171b), shadow: .black.opacity(0.6), line: .black.opacity(0.13), rim: 0.55, inner: 0.25)
+        /// tmavá ocel na bílé
+        static let steel = Metal(face: face([(0x36353b, 0), (0x4b4a52, 0.09), (0x86858f, 0.17), (0x4d4c54, 0.26), (0x2b2a30, 0.40),
+                                             (0x434249, 0.52), (0x86858f, 0.60), (0x494850, 0.68), (0x2d2c32, 0.86), (0x36353b, 1)]),
+                                 sideLow: RGB(0x111114), sideTop: RGB(0x26252a),
+                                 groove: Color(hex: 0xcfcfd6), shadow: Color(hex: 0x131316).opacity(0.3), line: .white.opacity(0.1), rim: 0.38, inner: 0.16)
+    }
 
     private struct Piece { let slot: ClosedRange<Double>; let top: ClosedRange<Double>?; let lift: Double; let strength: Double }
 
-    static func draw(_ f: InfinityFrame, shape: InfinityShape, in ctx: inout GraphicsContext) {
+    static func draw(_ f: InfinityFrame, shape: InfinityShape, metal: Metal, in ctx: inout GraphicsContext) {
         let n = InfinityEngine.count
         guard f.lifts.count >= n else { return }
         ctx.scaleBy(x: cos(f.tiltY), y: cos(f.tiltX))
@@ -218,17 +234,17 @@ enum InfinityRenderer {
                 pieces.append(Piece(slot: a...e, top: a...e, lift: lift, strength: t * t * (3 - 2 * t)))
             }
         }
-        layer(pieces, f, shape, shadow: true, &ctx)
+        layer(pieces, f, shape, metal, shadow: true, &ctx)
         // horní průchod křížením: vyříznout pruh a dotčené dílky nakreslit znovu navrch celé, ať není vidět šev
         let reach = shape.width * 0.95, depth = shape.width * 0.7
         let dir = CGPoint(x: sin(f.tiltY), y: -sin(f.tiltX))
         ctx.stroke(shape.path(shape.length - reach, shape.length + reach).offsetBy(dx: -dir.x * depth / 2, dy: -dir.y * depth / 2),
                    with: .color(.ground), style: StrokeStyle(lineWidth: shape.width + 11))
         let near = pieces.filter { $0.slot.upperBound > shape.length - reach - 4 && $0.slot.lowerBound < shape.length + reach + 4 }
-        layer(near, f, shape, shadow: false, &ctx)
+        layer(near, f, shape, metal, shadow: false, &ctx)
     }
 
-    private static func layer(_ pieces: [Piece], _ f: InfinityFrame, _ shape: InfinityShape, shadow: Bool, _ ctx: inout GraphicsContext) {
+    private static func layer(_ pieces: [Piece], _ f: InfinityFrame, _ shape: InfinityShape, _ metal: Metal, shadow: Bool, _ ctx: inout GraphicsContext) {
         let w = shape.width, depth = w * 0.7
         let dir = CGPoint(x: sin(f.tiltY), y: -sin(f.tiltX))
         func at(_ z: Double) -> CGAffineTransform { CGAffineTransform(translationX: dir.x * z, y: dir.y * z) }
@@ -239,7 +255,7 @@ enum InfinityRenderer {
             groove.addPath(path, transform: at(-depth))
             floor.addPath(path, transform: at(-depth).translatedBy(x: 0, y: 0.8))
         }
-        ctx.stroke(groove, with: .color(Color(hex: 0x17171b)), style: StrokeStyle(lineWidth: w))
+        ctx.stroke(groove, with: .color(metal.groove), style: StrokeStyle(lineWidth: w))
         ctx.stroke(floor, with: .color(.track), style: StrokeStyle(lineWidth: w - 1.6))
 
         let up = pieces.filter { $0.top != nil && $0.strength > 0.01 }
@@ -249,20 +265,20 @@ enum InfinityRenderer {
                 for p in up {
                     guard let top = p.top else { continue }
                     g.stroke(shape.path(top.lowerBound, top.upperBound).applying(at(-depth * 1.2).translatedBy(x: 0, y: 5)),
-                             with: .color(.black.opacity(0.6 * p.strength)), style: StrokeStyle(lineWidth: w * 0.92))
+                             with: .color(metal.shadow.opacity(p.strength)), style: StrokeStyle(lineWidth: w * 0.92))
                 }
             }
         }
         let solid = up.filter { $0.strength >= 0.999 }
-        raise(solid, shape, w, depth, f, at, ctx)
+        raise(solid, shape, metal, w, depth, f, at, ctx)
         for p in up where p.strength < 0.999 {
             var faded = ctx
             faded.opacity = p.strength
-            faded.drawLayer { raise([p], shape, w, depth, f, at, $0) }
+            faded.drawLayer { raise([p], shape, metal, w, depth, f, at, $0) }
         }
     }
 
-    private static func raise(_ pieces: [Piece], _ shape: InfinityShape, _ w: Double, _ depth: Double, _ f: InfinityFrame,
+    private static func raise(_ pieces: [Piece], _ shape: InfinityShape, _ metal: Metal, _ w: Double, _ depth: Double, _ f: InfinityFrame,
                               _ at: (Double) -> CGAffineTransform, _ g: GraphicsContext) {
         guard !pieces.isEmpty else { return }
         let bodies = pieces.compactMap { p in p.top.map { (shape.path($0.lowerBound, $0.upperBound), p) } }
@@ -271,7 +287,7 @@ enum InfinityRenderer {
             let part = Double(k) / Double(layers)
             var path = Path()
             for (body, p) in bodies { path.addPath(body, transform: at(-depth + depth * p.lift * part)) }
-            g.stroke(path, with: .color(sideLow.mixed(sideTop, part).color), style: StrokeStyle(lineWidth: w))
+            g.stroke(path, with: .color(metal.sideLow.mixed(metal.sideTop, part).color), style: StrokeStyle(lineWidth: w))
         }
         var face = Path(), lines = Path(), rim = Path(), inner = Path()
         for (body, p) in bodies {
@@ -282,10 +298,10 @@ enum InfinityRenderer {
             rim.addPath(shape.path(top.lowerBound, top.upperBound, w / 2 - 0.5), transform: move)
             inner.addPath(shape.path(top.lowerBound, top.upperBound, -w / 2 + 0.5), transform: move)
         }
-        g.stroke(face, with: .conicGradient(metal, center: CGPoint(x: -shape.d * min(1, max(0, f.travel)), y: 0), angle: .radians(f.light)), style: StrokeStyle(lineWidth: w))
-        g.stroke(lines, with: .color(.black.opacity(0.13)), lineWidth: 0.55)
-        g.stroke(rim, with: .color(.white.opacity(0.55)), lineWidth: 0.7)
-        g.stroke(inner, with: .color(.white.opacity(0.25)), lineWidth: 0.5)
+        g.stroke(face, with: .conicGradient(metal.face, center: CGPoint(x: -shape.d * min(1, max(0, f.travel)), y: 0), angle: .radians(f.light)), style: StrokeStyle(lineWidth: w))
+        g.stroke(lines, with: .color(metal.line), lineWidth: 0.55)
+        g.stroke(rim, with: .color(.white.opacity(metal.rim)), lineWidth: 0.7)
+        g.stroke(inner, with: .color(.white.opacity(metal.inner)), lineWidth: 0.5)
     }
 }
 
@@ -302,6 +318,7 @@ struct InfinityView: View {
     @State private var revision = 0
     @State private var onScreen = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var phase
 
     /// Kde nekonečno začíná zleva, ať se do něj nepouští text.
@@ -322,7 +339,7 @@ struct InfinityView: View {
             Canvas { ctx, size in
                 guard let frame else { return }
                 ctx.translateBy(x: size.width - 50 * Self.scale(size.width), y: size.height / 2)
-                InfinityRenderer.draw(frame, shape: Self.shape(size.width), in: &ctx)
+                InfinityRenderer.draw(frame, shape: Self.shape(size.width), metal: scheme == .light ? .steel : .silver, in: &ctx)
             }
         }
         .frame(height: Self.height)
@@ -355,7 +372,10 @@ struct IntroView: View {
     let done: () -> Void
 
     @State private var clear = false
+    /// systémová startovní obrazovka je vždycky tmavá, ve světlém režimu se z ní rozsvítí
+    @State private var lit = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
 
     private static let small = 0.78
 
@@ -371,13 +391,15 @@ struct IntroView: View {
                     ctx.translateBy(x: from.x + (to.x - from.x) * p, y: from.y + (to.y - from.y) * p)
                     let zoom = Self.small + (1 - Self.small) * p
                     ctx.scaleBy(x: zoom, y: zoom)
-                    InfinityRenderer.draw(frame, shape: InfinityView.shape(size.width), in: &ctx)
+                    InfinityRenderer.draw(frame, shape: InfinityView.shape(size.width), metal: scheme == .light ? .steel : .silver, in: &ctx)
                 }
             }
+            if scheme == .light { Color(hex: 0x08080a).opacity(lit ? 0 : 1) }
         }
         .ignoresSafeArea()
         .contentShape(Rectangle())
         .accessibilityHidden(true)
+        .onAppear { withAnimation(.easeOut(duration: 0.32)) { lit = true } }
         .task { await run() }
     }
 

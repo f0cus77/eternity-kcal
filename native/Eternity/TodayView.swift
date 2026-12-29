@@ -13,6 +13,15 @@ struct TodayView: View {
         NavigationStack {
             List {
                 Section {
+                    ScreenHeader(title: Day.title(ui.day, "EEEE d. M.")) {
+                        ThemeSwitch()
+                        if isToday {
+                            HeaderButton(title: "Denní cíl", icon: "slider.horizontal.3") { ui.goals() }
+                        } else {
+                            Button("Dnes") { ui.show(day: ui.today) }
+                                .font(.body.weight(.semibold)).buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.large)
+                        }
+                    }
                     notices
                     hero(total, goal).listRowInsets(EdgeInsets())
                     VStack(spacing: 24) {
@@ -35,18 +44,6 @@ struct TodayView: View {
             .scrollContentBackground(.hidden)
             .environment(\.defaultMinListRowHeight, 10)
             .screenScroll(ui)
-            .navigationTitle(isToday ? Day.title(ui.day, "EEEE d. M.") : Day.title(ui.day, "EEEE d. MMMM"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if !isToday {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("Dnes") { ui.show(day: ui.today) }
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Denní cíl", systemImage: "slider.horizontal.3") { ui.goals() }
-                }
-            }
         }
     }
 

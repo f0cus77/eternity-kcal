@@ -11,17 +11,18 @@ struct WeekView: View {
         let budget = store.budget(totals)
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 40) {
-                    summary(budget)
-                    reviews(totals, budget)
-                    calendar(totals)
+                VStack(alignment: .leading, spacing: 0) {
+                    ScreenHeader(title: "Týden") {}
+                    VStack(alignment: .leading, spacing: 40) {
+                        summary(budget)
+                        reviews(totals, budget)
+                        calendar(totals)
+                    }
+                    .padding(.top, 16)
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 8)
             }
             .screenScroll(ui)
-            .navigationTitle("Týden")
-            .navigationBarTitleDisplayMode(.inline)
             .onAppear { store.seeReview(Day.isoWeek(Day.add(budget.monday, -7))) }
         }
     }

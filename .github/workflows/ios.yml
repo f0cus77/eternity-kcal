@@ -76,12 +76,21 @@ jobs:
           if [ "${{ matrix.part }}" = screens ]; then
             for d in empty one typical heavy; do for s in today week weight foods; do shot $s-$d $d $s; done; done
             shot past typical past; shot toast typical toast
+            for s in today week weight foods past toast; do shot l-$s typical $s -eternity.vzhled light; done
+            shot l-heavy heavy today -eternity.vzhled light; shot l-empty empty today -eternity.vzhled light
             shot today-xl typical today -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
             xcrun simctl terminate "$DEV" app.eternity.kcal || true
             xcrun simctl io "$DEV" recordVideo --codec h264 --force shots/start.mp4 & REC=$!
             sleep 2; open_app typical today; sleep 9; kill -INT $REC; wait $REC || true
+            for v in theme today; do
+              xcrun simctl terminate "$DEV" app.eternity.kcal || true
+              xcrun simctl io "$DEV" recordVideo --codec h264 --force shots/v-$v.mp4 & REC=$!
+              sleep 2; if [ $v = theme ]; then open_app typical theme; else open_app typical today -eternity.vzhled light; fi
+              sleep 11; kill -INT $REC; wait $REC || true
+            done
           else
             for s in compose compose-photo compose-saved compose-loading compose-error compose-missing compose-result goals weigh steps newfood grams meal; do shot p-$s typical $s; done
+            for s in compose compose-result compose-error goals weigh steps grams meal; do shot pl-$s typical $s -eternity.vzhled light; done
           fi
       - name: Testy
         if: matrix.part == 'tests'

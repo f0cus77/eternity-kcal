@@ -10,24 +10,25 @@ struct WeightView: View {
         let series = store.series
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 40) {
-                    VStack(alignment: .leading, spacing: 22) {
-                        if store.data.weights.isEmpty { empty } else { trend(series) }
-                        Button { ui.weigh() } label: {
-                            Text("Zapsat váhu").font(.headline).foregroundStyle(Color.ground).frame(maxWidth: .infinity).frame(height: 38)
+                VStack(alignment: .leading, spacing: 0) {
+                    ScreenHeader(title: "Váha") {}
+                    VStack(alignment: .leading, spacing: 40) {
+                        VStack(alignment: .leading, spacing: 22) {
+                            if store.data.weights.isEmpty { empty } else { trend(series) }
+                            Button { ui.weigh() } label: {
+                                Text("Zapsat váhu").font(.headline).foregroundStyle(Color.ground).frame(maxWidth: .infinity).frame(height: 38)
+                            }
+                            .buttonStyle(.glassProminent)
+                            .buttonBorderShape(.capsule)
                         }
-                        .buttonStyle(.glassProminent)
-                        .buttonBorderShape(.capsule)
+                        smart(series)
+                        goals
                     }
-                    smart(series)
-                    goals
+                    .padding(.top, 16)
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 8)
             }
             .screenScroll(ui)
-            .navigationTitle("Váha")
-            .navigationBarTitleDisplayMode(.inline)
         }
         .foregroundStyle(Color.ink)
     }

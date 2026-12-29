@@ -63,6 +63,32 @@ final class FlowTests: XCTestCase {
         }
     }
 
+    /// Přepínač změní režim, volba vydrží restart a horní řádek odjede s obsahem.
+    @MainActor func testThemeAndHeader() {
+        let app = launch(["-demo", "typical"])
+        let theme = app.descendants(matching: .any)["theme"].firstMatch
+        XCTAssertTrue(theme.waitForExistence(timeout: 60))
+        Thread.sleep(forTimeInterval: 5)
+        if theme.value as? String == "Vypnutý" { theme.tap(); Thread.sleep(forTimeInterval: 2) }
+        theme.tap()
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(theme.value as? String, "Vypnutý")
+        snap("t-svetly")
+        app.swipeUp()
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertFalse(theme.exists && theme.isHittable, "horní řádek má odjet s obsahem")
+        snap("t-svetly-dole")
+        app.terminate()
+        let again = launch(["-demo", "typical"])
+        let same = again.descendants(matching: .any)["theme"].firstMatch
+        XCTAssertTrue(same.waitForExistence(timeout: 60))
+        Thread.sleep(forTimeInterval: 5)
+        XCTAssertEqual(same.value as? String, "Vypnutý")
+        same.tap()
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(same.value as? String, "Zapnutý")
+    }
+
     /// Klepnutí na maskota otevře zápis, zavření ho vrátí, smazání jde vrátit.
     @MainActor func testMascotAndUndo() {
         let app = launch(["-demo", "typical"])

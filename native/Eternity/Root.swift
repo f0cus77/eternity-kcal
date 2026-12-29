@@ -255,7 +255,7 @@ final class RootController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        overrideUserInterfaceStyle = .dark
+        view.addSubview(ThemeAnchor())
         view.backgroundColor = UIColor(Color.ground)
         let host = UIHostingController(rootView: RootView().environment(store).environment(ui))
         host.view.backgroundColor = .clear
@@ -325,7 +325,7 @@ final class RootController: UIViewController {
             if (result["cancelled"] as? Bool) != true { done(result) }
         }
         let content = make { box.finish($0) }
-            .tint(Color.white)
+            .tint(Color.accent)
             .environment(\.locale, Locale(identifier: "cs_CZ"))
             .presentationDetents(detents)
             .presentationDragIndicator(.visible)
@@ -334,7 +334,6 @@ final class RootController: UIViewController {
         })
         overlay.view.backgroundColor = .clear
         overlay.modalPresentationStyle = .overFullScreen
-        overlay.overrideUserInterfaceStyle = .dark
         box.host = overlay
         ui.covered = true
         Haptics.play("light")
@@ -346,6 +345,7 @@ final class RootController: UIViewController {
         let result = [Portion(key: "r1", name: "Kuřecí prsa, pečená", unit: .grams, baseGrams: 100, per: Macros(kcal: 165, protein: 31), defaultAmount: 200),
                       Portion(key: "r2", name: "Rýže jasmínová, vařená", unit: .grams, baseGrams: 100, per: Macros(kcal: 130, protein: 2.7), defaultAmount: 150)]
         switch screen {
+        case "theme": DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { ThemeController.shared.toggle(reduceMotion: false) }
         case "week": ui.tab = .week
         case "weight": ui.tab = .weight
         case "foods": ui.tab = .foods
@@ -398,7 +398,7 @@ struct RootView: View {
             Tab("Váha", systemImage: "scalemass", value: AppTab.weight) { WeightView() }
             Tab("Jídla", systemImage: "fork.knife", value: AppTab.foods) { FoodsView() }
         }
-        .tint(Color.white)
+        .tint(Color.accent)
         .environment(\.locale, Locale(identifier: "cs_CZ"))
         .overlay(alignment: .bottom) { toast }
         .overlay {
@@ -446,9 +446,52 @@ struct RootView: View {
 
 extension View {
     /// Obsah nesmí končit pod maskotem a maskot se veze s posunem stránky.
+    /// Horní řádek patří stránce a odjede s ní, pod hodinami zůstane jen jemný závoj.
     func screenScroll(_ ui: AppUI) -> some View {
         contentMargins(.bottom, 56, for: .scrollContent)
             .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, y in ui.root?.dock?.scrolled(y) }
             .background(Color.ground.ignoresSafeArea())
+            .overlay(alignment: .top) {
+                Color.clear.frame(height: 6)
+                    .background(LinearGradient(stops: [.init(color: .ground, location: 0), .init(color: .ground.opacity(0.92), location: 0.75),
+                                                       .init(color: .ground.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom),
+                                ignoresSafeAreaEdges: .top)
+                    .allowsHitTesting(false)
+            }
+            .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+/// Nadpis obrazovky a její tlačítka. Je součást obsahu, takže s ním odjede.
+struct ScreenHeader<Actions: View>: View {
+    let title: String
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(title).font(.display(24)).foregroundStyle(Color.ink)
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            actions
+        }
+        .frame(minHeight: 48)
+        .padding(.top, 6)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+}
+
+struct HeaderButton: View {
+    let title: String
+    let icon: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.body.weight(.medium)).frame(width: 30, height: 30)
+        }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .accessibilityLabel(title)
     }
 }

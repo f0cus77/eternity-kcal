@@ -2,12 +2,19 @@ import SwiftUI
 import UIKit
 
 extension Color {
-    static let ground = Color(hex: 0x08080a)
-    static let surface = Color(hex: 0x131316)
-    static let track = Color(hex: 0x212126)
-    static let ink = Color(hex: 0xf4f4f6)
-    static let muted = Color(hex: 0x9b9aa2)
-    static let line = Color.white.opacity(0.1)
+    private static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
+        let day = UIColor(Color(hex: light)), night = UIColor(Color(hex: dark))
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .light ? day : night })
+    }
+
+    static let ground = pair(0xffffff, 0x08080a)
+    static let surface = pair(0xf3f3f5, 0x131316)
+    static let track = pair(0xe3e3e8, 0x212126)
+    static let ink = pair(0x131316, 0xf4f4f6)
+    static let muted = pair(0x65646c, 0x9b9aa2)
+    static let line = pair(0xe2e2e6, 0x222224)
+    /// hlavní tlačítko a vybraná záložka
+    static let accent = pair(0x131316, 0xffffff)
 }
 
 extension Font {

@@ -9,7 +9,6 @@ struct EternityApp: App {
         WindowGroup {
             RootContainer()
                 .ignoresSafeArea()
-                .preferredColorScheme(.dark)
         }
     }
 }
