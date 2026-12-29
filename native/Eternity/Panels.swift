@@ -140,18 +140,10 @@ extension View {
         if #available(iOS 26.0, *) {
             // neutrální tint (bílá / téměř černá) → text na výrazném skle v opačné barvě, jinak by splynul
             // běžná tlačítka: varianta .clear (průhlednější, víc láme okraje – jako nastavení „Clear“ v iOS)
-            if prominent { self.modifier(ProminentLabel()).buttonStyle(.glassProminent) } else { self.buttonStyle(.bordered).buttonBorderShape(.capsule) }
+            if prominent { self.foregroundStyle(Color(uiColor: .systemBackground)).buttonStyle(.glassProminent) } else { self.buttonStyle(.bordered).buttonBorderShape(.capsule) }
         } else {
-            if prominent { self.modifier(ProminentLabel()).buttonStyle(.borderedProminent) } else { self.buttonStyle(.bordered) }
+            if prominent { self.foregroundStyle(Color(uiColor: .systemBackground)).buttonStyle(.borderedProminent) } else { self.buttonStyle(.bordered) }
         }
-    }
-}
-
-/// Text na plném tlačítku je v opačné barvě, na neaktivním šedý, ať jde přečíst.
-private struct ProminentLabel: ViewModifier {
-    @Environment(\.isEnabled) private var enabled
-    func body(content: Content) -> some View {
-        content.foregroundStyle(enabled ? Color(uiColor: .systemBackground) : Color.muted)
     }
 }
 
@@ -923,6 +915,8 @@ struct ComposePanel: View {
         run(["kind": "photo", "base64": base64, "mode": mode])
     }
 
+    private var blank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -1015,11 +1009,15 @@ struct ComposePanel: View {
                     Button {
                         run(["kind": "text", "text": text.trimmingCharacters(in: .whitespacesAndNewlines)])
                     } label: {
-                        Text("Spočítat").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                        Text("Spočítat").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6).opacity(blank ? 0 : 1)
                     }
                     .glassButton(prominent: true)
                     .controlSize(.large)
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(blank)
+                    .overlay {
+                        // sklo text neaktivního tlačítka zeslabí tak, že nejde přečíst, proto leží nad ním
+                        if blank { Text("Spočítat").font(.headline).foregroundStyle(Color.muted).allowsHitTesting(false).accessibilityHidden(true) }
+                    }
                     Button("Zapsat ručně") { withAnimation(.snappy) { stage = .manual } }
                         .glassButton()
                 case 1:

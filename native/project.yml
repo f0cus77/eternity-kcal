@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "2.1.1"
-    CURRENT_PROJECT_VERSION: "4"
+    MARKETING_VERSION: "2.1.2"
+    CURRENT_PROJECT_VERSION: "5"
 targets:
   Eternity:
     type: application
@@ -20,8 +20,8 @@ targets:
       path: Eternity/Info.plist
       properties:
         CFBundleDisplayName: Eternity
-        CFBundleShortVersionString: "2.1.1"
-        CFBundleVersion: "4"
+        CFBundleShortVersionString: "2.1.2"
+        CFBundleVersion: "5"
         CFBundleDevelopmentRegion: cs
         CFBundleLocalizations: [cs]
         UILaunchScreen:

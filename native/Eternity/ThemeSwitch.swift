@@ -37,7 +37,6 @@ final class ThemeController {
         old.isUserInteractionEnabled = false
         window.addSubview(old)
         window.overrideUserInterfaceStyle = next
-        window.layoutIfNeeded()
 
         // Sklo se přebarvuje samo a chvíli mu to trvá. Vlna začne, až je nový režim pod starým snímkem hotový.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { self.reveal(old, in: window, reduceMotion: reduceMotion) }

@@ -4,6 +4,7 @@ name: iOS build
 on:
   workflow_dispatch:
     inputs:
+      tests: { type: boolean, default: false, description: Rychlá kontrola a testy }
       full: { type: boolean, default: false, description: Všechny snímky a testy }
   push:
     branches: [main]
@@ -98,7 +99,7 @@ jobs:
             for s in compose compose-result compose-error goals weigh steps grams meal; do shot pl-$s typical $s -eternity.vzhled light; done
           fi
       - name: Testy
-        if: inputs.full
+        if: inputs.full || inputs.tests
         run: |
           TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild test-without-building -project Eternity.xcodeproj -scheme Eternity -configuration Debug \
             -destination "id=$DEV" -derivedDataPath build/sim > shots/test.log 2>&1 && OK=1 || OK=0
