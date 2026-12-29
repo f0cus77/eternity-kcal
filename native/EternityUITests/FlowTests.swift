@@ -27,7 +27,9 @@ final class FlowTests: XCTestCase {
         app.tabBars.buttons["Jídla"].firstMatch.tap()
         let egg = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Vejce M'")).firstMatch
         XCTAssertTrue(egg.waitForExistence(timeout: 10))
-        egg.swipeRight(velocity: .fast)
+        // celé přejetí doprava zapíše jídlo rovnou
+        let from = egg.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 360, dy: 0)), withVelocity: .default, thenHoldForDuration: 0.1)
         XCTAssertTrue(app.buttons["Vrátit"].firstMatch.waitForExistence(timeout: 5))
         app.terminate()
         let again = launch([])
