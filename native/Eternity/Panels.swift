@@ -140,10 +140,18 @@ extension View {
         if #available(iOS 26.0, *) {
             // neutrální tint (bílá / téměř černá) → text na výrazném skle v opačné barvě, jinak by splynul
             // běžná tlačítka: varianta .clear (průhlednější, víc láme okraje – jako nastavení „Clear“ v iOS)
-            if prominent { self.buttonStyle(.glassProminent).foregroundStyle(Color(uiColor: .systemBackground)) } else { self.buttonStyle(.bordered).buttonBorderShape(.capsule) }
+            if prominent { self.modifier(ProminentLabel()).buttonStyle(.glassProminent) } else { self.buttonStyle(.bordered).buttonBorderShape(.capsule) }
         } else {
-            if prominent { self.buttonStyle(.borderedProminent).foregroundStyle(Color(uiColor: .systemBackground)) } else { self.buttonStyle(.bordered) }
+            if prominent { self.modifier(ProminentLabel()).buttonStyle(.borderedProminent) } else { self.buttonStyle(.bordered) }
         }
+    }
+}
+
+/// Text na plném tlačítku je v opačné barvě, na neaktivním šedý, ať jde přečíst.
+private struct ProminentLabel: ViewModifier {
+    @Environment(\.isEnabled) private var enabled
+    func body(content: Content) -> some View {
+        content.foregroundStyle(enabled ? Color(uiColor: .systemBackground) : Color.muted)
     }
 }
 
