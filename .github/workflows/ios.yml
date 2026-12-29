@@ -57,7 +57,7 @@ jobs:
           xcodebuild -project Eternity.xcodeproj -scheme Eternity -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build-for-testing > sim.log 2>&1 || true
           grep -E "error:|BUILD" sim.log | sort -u | head -40 || true
-          test -d build/sim/Build/Products/Debug-iphonesimulator/Eternity.app
+          grep -q "TEST BUILD SUCCEEDED" sim.log
       - name: Simulátor
         run: |
           RT=$(xcrun simctl list runtimes | grep -E "^iOS (2[6-9]|[3-9][0-9])" | tail -1 | grep -oE "com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+")

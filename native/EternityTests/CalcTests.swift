@@ -110,7 +110,7 @@ final class CalcTests: XCTestCase {
 
     // MARK: Převod dat z webu
 
-    func testWebData() throws {
+    @MainActor func testWebData() throws {
         let web = [
             WebImport.mealsKey: """
             {"state":{"meals":[{"id":"a","timestamp":1797000000000,"date":"2026-12-11","comment":"x","items":[{"id":"i","name":"Vejce","grams":104,"kcal":144,"protein":13,"carbs":1.4,"fat":9.6,"fibre":0,"sugar":0.4}],"total":{"kcal":144,"protein":13,"carbs":1.4,"fat":9.6,"fibre":0,"sugar":0.4}},{"id":"vadny"},{"id":"b","timestamp":1797003600000,"date":"2026-12-11","items":[{"id":"j","name":"Mléko","ml":200,"kcal":94,"protein":6.8}],"total":{"kcal":94,"protein":6.8}}],"customFoods":[{"id":"f1","name":"Moje kaše","macrosPerServing":{"kcal":300,"protein":20,"carbs":40,"fat":5,"fibre":4,"sugar":9},"unit":"serving","maxServings":4}],"goals":{"kcal":1900,"protein":160,"carbs":200,"fat":60,"fibre":30,"sugar":50},"aiSuggestionsEnabled":true,"activity":{"2026-12-10":{"strength":true,"steps":true},"2026-12-11":{"strength":false,"steps":7500}}},"version":3}
