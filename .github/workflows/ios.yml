@@ -1,7 +1,10 @@
-# Nativní Eternity: XcodeGen → nepodepsané Eternity.ipa, testy a snímky ze simulátoru. Nic nepodepisuje a nenahrává jinam než k běhu.
+# Nativní Eternity: nejdřív nepodepsané Eternity.ipa, potom jeden simulátor s pár snímky.
+# Všechny snímky a testy: gh workflow run ios.yml -f full=true. Nic nepodepisuje a nenahrává jinam než k běhu.
 name: iOS build
 on:
   workflow_dispatch:
+    inputs:
+      full: { type: boolean, default: false, description: Všechny snímky a testy }
   push:
     branches: [main]
     paths: ["native/**", ".github/workflows/ios.yml"]
@@ -40,18 +43,21 @@ jobs:
         with: { name: Eternity.ipa, path: native/build/Eternity.ipa, retention-days: 30 }
 
   simulator:
+    needs: ipa
     runs-on: macos-26
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [screens, panels, tests]
     steps:
       - uses: actions/checkout@v4
       - name: Projekt
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
           brew install xcodegen >/dev/null; xcodegen generate
+      - name: Start simulátoru na pozadí
+        run: |
+          RT=$(xcrun simctl list runtimes | grep -E "^iOS (2[6-9]|[3-9][0-9])" | tail -1 | grep -oE "com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+")
+          DT=$(xcrun simctl list devicetypes | grep -E "iPhone 16 Pro \(" | tail -1 | grep -oE "com.apple.CoreSimulator.SimDeviceType.[A-Za-z0-9-]+")
+          DEV=$(xcrun simctl create Eternity "$DT" "$RT"); echo "DEV=$DEV" >> "$GITHUB_ENV"
+          xcrun simctl boot "$DEV"
       - name: Build pro simulátor
         run: |
           xcodebuild -project Eternity.xcodeproj -scheme Eternity -configuration Debug -sdk iphonesimulator \
@@ -60,40 +66,39 @@ jobs:
           grep -q "TEST BUILD SUCCEEDED" sim.log
       - name: Simulátor
         run: |
-          RT=$(xcrun simctl list runtimes | grep -E "^iOS (2[6-9]|[3-9][0-9])" | tail -1 | grep -oE "com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+")
-          DT=$(xcrun simctl list devicetypes | grep -E "iPhone 16 Pro \(" | tail -1 | grep -oE "com.apple.CoreSimulator.SimDeviceType.[A-Za-z0-9-]+")
-          DEV=$(xcrun simctl create Eternity "$DT" "$RT"); echo "DEV=$DEV" >> "$GITHUB_ENV"
-          xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
+          xcrun simctl bootstatus "$DEV" -b
           xcrun simctl status_bar "$DEV" override --time "18:00" --batteryState charged --batteryLevel 100 --cellularBars 4 || true
           xcrun simctl install "$DEV" build/sim/Build/Products/Debug-iphonesimulator/Eternity.app
           mkdir -p shots
       - name: Snímky
-        if: matrix.part != 'tests'
         run: |
           open_app() { xcrun simctl launch --terminate-running-process "$DEV" app.eternity.kcal -demo "$1" -screen "$2" -AppleLanguages "(cs)" -AppleLocale cs_CZ "${@:3}" >/dev/null; }
           shot() { open_app "$2" "$3" "${@:4}"; sleep 7; xcrun simctl io "$DEV" screenshot "shots/$1.png" >/dev/null; }
           shot warmup typical today; sleep 4; rm -f shots/warmup.png
-          if [ "${{ matrix.part }}" = screens ]; then
+          LIGHT="-eternity.vzhled light"
+          # rychlá kontrola: jen to, co se zrovna mění
+          for s in today week weight foods compose goals meal; do shot l-$s typical $s $LIGHT; done
+          shot l-empty empty today $LIGHT; shot today typical today; shot foods typical foods
+          for v in theme light; do
+            xcrun simctl terminate "$DEV" app.eternity.kcal || true
+            xcrun simctl io "$DEV" recordVideo --codec h264 --force shots/v-$v.mp4 & REC=$!
+            sleep 2; if [ $v = theme ]; then open_app typical theme; else open_app typical today $LIGHT; fi
+            sleep 11; kill -INT $REC; wait $REC || true
+          done
+          if [ "${{ inputs.full }}" = true ]; then
             for d in empty one typical heavy; do for s in today week weight foods; do shot $s-$d $d $s; done; done
             shot past typical past; shot toast typical toast
-            for s in today week weight foods past toast; do shot l-$s typical $s -eternity.vzhled light; done
-            shot l-heavy heavy today -eternity.vzhled light; shot l-empty empty today -eternity.vzhled light
+            for s in past toast; do shot l-$s typical $s -eternity.vzhled light; done
+            shot l-heavy heavy today -eternity.vzhled light
             shot today-xl typical today -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityL
             xcrun simctl terminate "$DEV" app.eternity.kcal || true
             xcrun simctl io "$DEV" recordVideo --codec h264 --force shots/start.mp4 & REC=$!
             sleep 2; open_app typical today; sleep 9; kill -INT $REC; wait $REC || true
-            for v in theme today; do
-              xcrun simctl terminate "$DEV" app.eternity.kcal || true
-              xcrun simctl io "$DEV" recordVideo --codec h264 --force shots/v-$v.mp4 & REC=$!
-              sleep 2; if [ $v = theme ]; then open_app typical theme; else open_app typical today -eternity.vzhled light; fi
-              sleep 11; kill -INT $REC; wait $REC || true
-            done
-          else
             for s in compose compose-photo compose-saved compose-loading compose-error compose-missing compose-result goals weigh steps newfood grams meal; do shot p-$s typical $s; done
             for s in compose compose-result compose-error goals weigh steps grams meal; do shot pl-$s typical $s -eternity.vzhled light; done
           fi
       - name: Testy
-        if: matrix.part == 'tests'
+        if: inputs.full
         run: |
           TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild test-without-building -project Eternity.xcodeproj -scheme Eternity -configuration Debug \
             -destination "id=$DEV" -derivedDataPath build/sim > shots/test.log 2>&1 && OK=1 || OK=0
@@ -101,4 +106,4 @@ jobs:
           test "$OK" = 1
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "shots-${{ matrix.part }}", path: native/shots/, retention-days: 14 }
+        with: { name: shots, path: native/shots/, retention-days: 14 }
