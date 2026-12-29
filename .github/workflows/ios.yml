@@ -54,6 +54,9 @@ jobs:
           APP=$(find build/sim -path "*Debug-iphonesimulator/App.app" -maxdepth 5 | head -1)
           xcrun simctl install "$DEV" "$APP"
           mkdir -p shots
+          # start appky: maskot na krytu musí mít stejnou barvu jako appka
+          xcrun simctl launch --terminate-running-process "$DEV" app.eternity.kcal -nativeDemo home
+          for n in 1 2 3 4; do xcrun simctl io "$DEV" screenshot "shots/start$n.png"; done
           for k in home newFood compose composeFoto composeMissing composeResult meal grams goals; do
             xcrun simctl launch --terminate-running-process "$DEV" app.eternity.kcal -nativeDemo $k
             sleep 16
