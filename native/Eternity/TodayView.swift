@@ -110,7 +110,7 @@ struct TodayView: View {
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
                 Button { ui.compose("text") } label: {
-                    Text("Zapsat jídlo").font(.headline).foregroundStyle(Color.ground)
+                    Text("Zapsat jídlo").font(.headline).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(Color.ground)
                         .frame(maxWidth: .infinity).frame(height: 38)
                 }
                 .buttonStyle(.glassProminent)
@@ -152,8 +152,8 @@ struct TodayView: View {
             HStack(spacing: 10) {
                 Image(systemName: icon).font(.body.weight(.semibold)).frame(width: 24)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.subheadline.weight(.semibold))
-                    Text(sub).font(.caption).monospacedDigit().opacity(0.7).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(sub).font(.caption).monospacedDigit().opacity(0.7).lineLimit(1).minimumScaleFactor(0.6)
                 }
                 Spacer(minLength: 0)
             }

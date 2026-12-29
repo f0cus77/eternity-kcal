@@ -113,7 +113,7 @@ struct WeightView: View {
             .chartYAxis { AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { _ in AxisGridLine().foregroundStyle(Color.line); AxisValueLabel().foregroundStyle(Color.muted) } }
             .chartXAxis {
                 AxisMarks(values: .automatic(desiredCount: 4)) { value in
-                    AxisValueLabel { if let date = value.as(Date.self) { Text(Day.text(date, "d. M.")).foregroundStyle(Color.muted) } }
+                    AxisValueLabel(anchor: .top, collisionResolution: .greedy) { if let date = value.as(Date.self) { Text(Day.text(date, "d. M.")).fixedSize().foregroundStyle(Color.muted) } }
                 }
             }
             .frame(height: 210)

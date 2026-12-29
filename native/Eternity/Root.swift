@@ -440,7 +440,7 @@ struct RootView: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: item.id) {
                 AccessibilityNotification.Announcement(item.text).post()
-                try? await Task.sleep(for: .seconds(4.2))
+                try? await Task.sleep(for: .seconds(Launch.has("-resetNative") ? 60 : 4.2))
                 guard !Task.isCancelled else { return }
                 withAnimation(.snappy(duration: 0.2)) { if ui.toast == item { ui.toast = nil } }
             }

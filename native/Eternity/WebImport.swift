@@ -53,7 +53,11 @@ enum WebImport {
         guard let state = try? JSONEncoder().encode(Saved(state: demo)), let weights = try? JSONEncoder().encode(demo.weights) else { return false }
         let page = Page(in: view)
         defer { page.close() }
-        guard await page.storage({ $0.load(URLRequest(url: origin.appending(path: "apple-touch-icon.png"))) }) != nil else { return false }
+        var ready = false
+        for _ in 0..<3 where !ready {
+            ready = await page.storage({ $0.load(URLRequest(url: origin.appending(path: "apple-touch-icon.png"))) }) != nil
+        }
+        guard ready else { return false }
         let js = "localStorage.setItem('\(mealsKey)', atob64('\(state.base64EncodedString())')); localStorage.setItem('\(weightsKey)', atob64('\(weights.base64EncodedString())')); true"
         let helper = "function atob64(t){return new TextDecoder().decode(Uint8Array.from(atob(t),c=>c.charCodeAt(0)))};"
         let ok = (try? await page.web.evaluateJavaScript(helper + js)) as? Bool
@@ -82,7 +86,7 @@ enum WebImport {
             let loaded = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
                 waiting = c
                 start(web)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak self] in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
                     if self?.turn == mine { self?.finish(false) }
                 }
             }
