@@ -117,6 +117,8 @@ final class InfinityEngine {
         eaten.to = wanted
     }
 
+    /// všechny dílky už stojí
+    var assembled: Bool { opened && due.allSatisfy { $0 == nil } && lifts.allSatisfy { $0.x > 0.94 } }
     var landed: Bool { fly.to == 1 && abs(fly.x - 1) < 0.0015 && abs(fly.v) < 0.02 }
 
     func settleTravel() { fly = Spring(x: 1, to: 1) }
@@ -387,7 +389,12 @@ struct IntroView: View {
             return
         }
         engine.open()
-        try? await Task.sleep(for: .milliseconds(1080))
+        // čeká na skutečně složené nekonečno: při pomalém startu by jinak odletělo napůl
+        for _ in 0..<220 {
+            try? await Task.sleep(for: .milliseconds(16))
+            if engine.assembled { break }
+        }
+        try? await Task.sleep(for: .milliseconds(200))
         engine.depart()
         withAnimation(.easeOut(duration: 0.4)) { clear = true }
         leaving()
