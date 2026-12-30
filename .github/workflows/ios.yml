@@ -1,5 +1,5 @@
-# Nativní Eternity: nejdřív nepodepsané Eternity.ipa, potom jeden simulátor s pár snímky.
-# Všechny snímky a testy: gh workflow run ios.yml -f full=true. Nic nepodepisuje a nenahrává jinam než k běhu.
+# Nativní Eternity: push sestaví jen nepodepsané Eternity.ipa.
+# Simulátor s pár snímky: gh workflow run ios.yml, s testy -f tests=true, všechno -f full=true. Nic nepodepisuje a nenahrává jinam než k běhu.
 name: iOS build
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ on:
     paths: ["native/**", ".github/workflows/ios.yml"]
 
 concurrency:
-  group: ios
+  group: ios-${{ github.event_name }} # push nezruší ručně spuštěné testy
   cancel-in-progress: true
 
 defaults:
@@ -44,6 +44,7 @@ jobs:
         with: { name: Eternity.ipa, path: native/build/Eternity.ipa, retention-days: 30 }
 
   simulator:
+    if: github.event_name == 'workflow_dispatch' # po pushi se staví jen appka
     needs: ipa
     runs-on: macos-26
     timeout-minutes: 60
