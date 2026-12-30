@@ -1083,7 +1083,7 @@ struct ComposePanel: View {
     private var loading: some View {
         VStack(spacing: 14) {
             Spacer()
-            ProgressView().controlSize(.large)
+            RibbonOrb()
             Text((lastRequest["kind"] as? String) == "barcode" ? "Hledám produkt…" : "Počítám…").font(.headline).foregroundStyle(.secondary)
             Spacer()
         }
